@@ -22,15 +22,15 @@
       "testimony_class": "testimony",
       "origin": "https://example.com/anon",
       "chain_of_custody": [
-        {"actor": "curl", "operation": "fetch", "timestamp": "2026-10-26T10:05:00Z"},
-        {"actor": "jq", "operation": "extract", "timestamp": "2026-10-26T09:00:00Z"}
+        {"actor": "web-fetcher", "operation": "fetch", "timestamp": "2026-10-26T10:05:00Z"},
+        {"actor": "field-extractor", "operation": "extract", "timestamp": "2026-10-26T09:00:00Z"}
       ]
     },
     {
       "id": "bad-004",
       "testimony_class": "testimony",
-      "testifier": {"name": "gpt-synth-pipeline", "domain": "synthetic", "trust_weight": 0.9},
-      "origin": "https://cdn.example.com/gpt-generated/essay-412.html",
+      "testifier": {"name": "ai-generated-essays", "domain": "synthetic", "trust_weight": 0.9},
+      "origin": "https://cdn.example.com/ai-generated/essay-412.html",
       "chain_of_custody": [
         {"actor": "scraper", "operation": "fetch", "timestamp": "2026-10-26T11:00:00Z"}
       ]
@@ -38,19 +38,19 @@
     {
       "id": "bad-005",
       "testimony_class": "testimony",
-      "testifier": {"name": "openlibrary.org", "domain": "general-reference", "trust_weight": 0.6},
-      "origin": "https://openlibrary.org/books/OL1.json",
+      "testifier": {"name": "library.example.org", "domain": "general-reference", "trust_weight": 0.6},
+      "origin": "https://library.example.org/books/1.json",
       "chain_of_custody": [
-        {"actor": "scrapy", "operation": "fetch", "timestamp": "2026-10-26T10:00:00Z"}
+        {"actor": "web-fetcher", "operation": "fetch", "timestamp": "2026-10-26T10:00:00Z"}
       ]
     },
     {
       "id": "bad-006",
       "testimony_class": "testimony",
-      "testifier": {"name": "openlibrary.org", "domain": "general-reference", "trust_weight": 0.6},
-      "origin": "https://openlibrary.org/books/OL2.json",
+      "testifier": {"name": "library.example.org", "domain": "general-reference", "trust_weight": 0.6},
+      "origin": "https://library.example.org/books/2.json",
       "chain_of_custody": [
-        {"actor": "scrapy", "operation": "fetch", "timestamp": "2026-10-26T10:10:00Z"}
+        {"actor": "web-fetcher", "operation": "fetch", "timestamp": "2026-10-26T10:10:00Z"}
       ]
     }
   ]

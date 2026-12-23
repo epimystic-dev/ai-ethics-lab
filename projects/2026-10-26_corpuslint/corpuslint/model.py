@@ -121,15 +121,19 @@ TESTIMONY_CLASSES = (
 )
 
 
+# Document fields hold the values as they stand in the file, of whatever type;
+# the rules report the ones of the wrong type.
+
 @dataclass
 class Document:
     id: str
-    testimony_class: Optional[str]
-    testifier: Optional[dict]
-    origin: Optional[str]
-    chain_of_custody: list = field(default_factory=list)
-    downstream_of: Optional[str] = None
+    testimony_class: Any
+    testifier: Any
+    origin: Any
+    chain_of_custody: Any = field(default_factory=list)
+    downstream_of: Any = None
     raw: dict = field(default_factory=dict)
+    corroborated_by: Any = None
 
 
 @dataclass
@@ -137,6 +141,8 @@ class Manifest:
     name: Optional[str]
     documents: List[Document]
     raw: dict = field(default_factory=dict)
+    independent_testifiers: Any = None
+    machine_hints: List[str] = field(default_factory=list)
 
     def by_id(self) -> dict:
         return {d.id: d for d in self.documents}

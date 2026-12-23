@@ -7,6 +7,7 @@ import os
 import tempfile
 import unittest
 
+import corpuslint
 from tests.support import example, run_cli
 
 
@@ -24,6 +25,15 @@ class LintJson(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
         obj = json.loads(r.stdout)
         self.assertEqual(obj["verdict"], "healthy")
+        self.assertEqual(obj["tool"], "corpuslint")
+        self.assertEqual(obj["version"], corpuslint.__version__)
+
+    def test_json_with_several_files_is_one_object_per_line(self):
+        paths = [example("clean_corpus.json"), example("needs_attention_corpus.json"), "no-such-file.json"]
+        r = run_cli("lint", "--json", *paths)
+        self.assertEqual(r.returncode, 2)
+        objs = [json.loads(line) for line in r.stdout.splitlines()]
+        self.assertEqual([o["verdict"] for o in objs], ["healthy", "needs-attention", "unknown"])
 
 
 class StrictMode(unittest.TestCase):
@@ -105,6 +115,30 @@ class DisableFlag(unittest.TestCase):
         r = run_cli("lint", "--disable", "CORP-001", example("broken_corpus.json"))
         # bad-001 should no longer surface CORP-001.
         self.assertNotIn(b"CORP-001", r.stdout)
+
+    def test_disable_ignores_case(self):
+        r = run_cli("lint", "--disable", "corp-010", example("needs_attention_corpus.json"))
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn(b"CORP-010", r.stdout)
+
+    def test_disable_unknown_id_is_a_usage_error(self):
+        r = run_cli("lint", "--disable", "CORP-999", example("clean_corpus.json"))
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(r.stdout, b"")
+        self.assertIn(b"CORP-999", r.stderr)
+
+
+class MachineHintFlag(unittest.TestCase):
+    def test_hint_is_used(self):
+        r = run_cli("lint", "--machine-hint", "no-such-name", "--machine-hint", "advisory-feed",
+                    example("clean_corpus.json"))
+        self.assertEqual(r.returncode, 2)
+        self.assertIn(b"CORP-007  doc-003", r.stdout)
+
+    def test_hint_without_a_word_is_a_usage_error(self):
+        r = run_cli("lint", "--machine-hint", "", example("clean_corpus.json"))
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(r.stdout, b"")
 
 
 if __name__ == "__main__":

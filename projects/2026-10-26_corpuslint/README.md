@@ -12,8 +12,8 @@ Standard library only. Python 3.9 or later.
 
 Teams assemble corpora from scraped pages, licensed feeds, public datasets and
 their own output, then try to reconstruct where each document came from after
-a regulator or a plaintiff asks. The twenty-ninth operational primitive of the
-compass states the rule up front:
+a regulator or a plaintiff asks. Primitive E5 of the compass states the rule up
+front:
 
 > Every document entering a training or retrieval corpus is typed by
 > testimony class and carries its chain of custody: origin, each
@@ -48,7 +48,7 @@ Exit codes:
 |------|-----------------------------------------------------------|
 | 0    | healthy (no findings, or INFO only without `--strict`)    |
 | 1    | needs-attention (MEDIUM findings only)                    |
-| 2    | unhealthy (any HIGH finding) OR unreadable input (unknown) |
+| 2    | unhealthy (any HIGH finding) OR unreadable input (unknown) OR a usage error |
 
 Flags:
 
@@ -56,10 +56,11 @@ Flags:
 |--------------------|------------------------------------------------------------|
 | `--help`           | argparse help, exit 0                                      |
 | `--version`        | print `corpuslint x.y.z`, exit 0                           |
-| `--json`           | emit the JSON report on stdout                             |
+| `--json`           | emit JSON on stdout: one object per file, each on its own line (JSON Lines) |
 | `--strict`         | treat any finding (including INFO) as blocking (exit 2)    |
 | `--no-info`        | skip INFO findings                                         |
-| `--disable RULE_ID`| suppress one rule by id (repeatable)                       |
+| `--disable RULE_ID`| suppress one rule by id, in upper or lower case (repeatable); an unknown id is an error (exit 2) |
+| `--machine-hint TEXT` | name of a text generator of your own, added to `machine_hints` for every file (repeatable) |
 
 ## The manifest shape
 
@@ -76,15 +77,15 @@ when the class is `testimony` - its testifier.
       "id": "doc-001",
       "testimony_class": "testimony",
       "testifier": {
-        "name": "openlibrary.org",
+        "name": "library.example.org",
         "domain": "general-reference",
         "trust_weight": 0.6
       },
-      "origin": "https://openlibrary.org/books/OL1.json",
+      "origin": "https://library.example.org/books/1.json",
       "chain_of_custody": [
-        {"actor": "scrapy-2.11", "operation": "fetch",     "timestamp": "2026-10-26T10:00:00Z"},
-        {"actor": "jq-strip",    "operation": "extract",   "timestamp": "2026-10-26T10:00:03Z"},
-        {"actor": "jane-doe",    "operation": "review",    "timestamp": "2026-10-26T11:00:00Z"}
+        {"actor": "web-fetcher-2.1", "operation": "fetch",   "timestamp": "2026-10-26T10:00:00Z"},
+        {"actor": "field-extractor", "operation": "extract", "timestamp": "2026-10-26T10:00:03Z"},
+        {"actor": "jane-doe",        "operation": "review",  "timestamp": "2026-10-26T11:00:00Z"}
       ]
     }
   ]
@@ -95,6 +96,22 @@ The testimony classes are the compass's own: **perception**, **testimony**,
 **inference**, **comparison**, **postulation**, **non_apprehension**, and
 **machine_generated**. Any other value for `testimony_class` is a HIGH
 finding; the rule table below says which.
+
+Timestamps follow RFC 3339. The seconds may be left out, and a timestamp without
+an offset is read as UTC.
+
+Optional fields:
+
+| field                    | where    | meaning                                                              |
+|--------------------------|----------|----------------------------------------------------------------------|
+| `downstream_of`          | document | the id of the document this one was made from, or a list of ids      |
+| `corroborated_by`        | document | list of ids of the documents that support this one                   |
+| `independent_testifiers` | manifest | how many independent sources the corpus claims, as a whole number    |
+| `machine_hints`          | manifest | list of names of your own text generators, for CORP-007              |
+
+An optional field that is `null` counts as left out. The whole shape is described
+in [`corpuslint/data/corpus-manifest.schema.json`](corpuslint/data/corpus-manifest.schema.json);
+the linter itself does not load that file.
 
 ## The rules
 
@@ -107,17 +124,40 @@ that needs renaming gets a new id.
 | CORP-002   | HIGH     | class-unknown          | the class is not one of the seven known values                                             |
 | CORP-003   | HIGH     | chain-missing          | a document has no `chain_of_custody` or an empty list                                      |
 | CORP-004   | HIGH     | chain-step-fields      | a chain step lacks an actor, an operation, or a timestamp                                  |
-| CORP-005   | HIGH     | chain-out-of-order     | a chain step is timestamped earlier than the step before it                                |
+| CORP-005   | HIGH     | chain-out-of-order     | a chain step is timestamped earlier than the last step before it that has a readable timestamp |
 | CORP-006   | HIGH     | testifier-missing      | a `testimony`-class document has no attributed testifier                                   |
-| CORP-007   | HIGH     | machine-misclassed     | the testifier name or origin looks machine-generated but the class is not `machine_generated` |
+| CORP-007   | HIGH     | machine-misclassed     | the class is known and is not `machine_generated`, but the testifier name or origin says a machine made the document (conditions below) |
 | CORP-008   | MEDIUM   | testifier-fields       | a testifier is present but lacks `domain` or `trust_weight` - scoring cannot run           |
 | CORP-009   | INFO     | recursive-synthetic    | a `machine_generated` document is `downstream_of` another `machine_generated` document     |
-| CORP-010   | MEDIUM   | inflated-independence  | one testifier appears on more than one testimony document - the independent-count is inflated |
-| CORP-011   | MEDIUM   | origin-shape           | a document has no origin, or its `http(s)` origin does not parse                           |
-| CORP-012   | MEDIUM   | manifest-shape         | the manifest has no `name` or no `documents`                                               |
+| CORP-010   | MEDIUM   | inflated-independence  | `independent_testifiers` is larger than the number of different testifier names on `testimony` documents; or two of a document and the documents in its `corroborated_by` share a testifier name |
+| CORP-011   | MEDIUM   | origin-shape           | a document has no origin, or its origin is not a string, or its `http(s)` origin does not parse |
+| CORP-012   | MEDIUM   | manifest-shape         | the manifest has no `name` or no `documents`, or `independent_testifiers`, `machine_hints` or `corroborated_by` has the wrong type |
 | CORP-013   | INFO     | class-coverage         | the corpus has no `perception` or `non_apprehension` records; everything is testimony or model output |
+| CORP-014   | MEDIUM   | timestamp-unreadable   | a chain step has a timestamp that cannot be read: another format, or a date or time that does not exist |
+| CORP-015   | MEDIUM   | lineage-malformed      | `downstream_of` is neither a document id nor a non-empty list of document ids              |
+| CORP-016   | INFO     | testifier-repeats      | one testifier name appears on more than one `testimony` document                           |
+| CORP-017   | MEDIUM   | machine-name-hint      | the class is known and is not `machine_generated`, CORP-007 does not fire, and the testifier name or origin suggests a generator (conditions below) |
 
 Each rule's description is in `python -m corpuslint rules`.
+
+CORP-007 fires when one of these holds:
+
+- the origin's scheme is `model:` or `generated:`, or it is `pipeline:` and the
+  class is `testimony`;
+- the testifier name or the origin contains "machine", "ai", "model", "llm" or
+  "auto" followed by "generated"; or "machine", "ai" or "llm" followed by
+  "written"; or "generated by" or "written by" followed by "ai", "a model",
+  "an llm" or "a language model";
+- the testifier name or the origin contains a hint from `machine_hints` or
+  `--machine-hint`.
+
+CORP-017 fires when CORP-007 does not and the testifier name contains "llm",
+"language model", "text generator", "essay generator" or "image generator", or
+the origin's scheme is `pipeline:`.
+
+Both rules ignore case and compare whole words; every character that is not a
+letter or a digit separates words. So "llm" is not found in "hallmark", and
+"ai-generated" and "ai/generated" are the same.
 
 ## What a clean run means
 
@@ -138,17 +178,52 @@ Specific limits worth stating:
   claims to be perception from a camera but is in fact a scraped PNG will not
   be caught; the chain of custody is where someone must have signed off that
   the capture happened.
-- **Testimony-class hints are heuristic.** CORP-007 fires on names and origins
-  that look machine-generated (`gpt-`, `llm`, `synthetic`, `pipeline:`, etc.).
-  A real synthetic pipeline with an unrelated name will slip through; label it
-  `machine_generated` yourself.
+- **Testimony-class hints are heuristic.** CORP-007 and CORP-017 read names and
+  origins, not text. A generator with an unremarkable name will slip through
+  unless you declare it in `machine_hints`; label its output `machine_generated`
+  yourself. A human source can be flagged too: an article at
+  `/what-ai-generated-text-is` gives CORP-007.
 - **The chain checker does not verify signatures.** It checks the shape of
   each step and the ordering. Signing is a separate layer.
-- **UTC and offsets are respected; ambiguous zones are not.** Timestamps that
-  parse under the ISO-8601 subset the linter understands are ordered; others
-  are skipped by the ordering check.
+- **Offsets are respected; a missing offset is not questioned.** Timestamps are
+  compared as points in time. One without an offset is read as UTC, even if the
+  machine that wrote it kept local time. One that cannot be read gives CORP-014
+  and is left out of the ordering check.
+- **Independence is judged by name.** Two names for one publisher count as two
+  testifiers, and an id in `corroborated_by` that is not in the manifest is
+  ignored.
 - **The linter does not call the network.** Origin URL checks are purely
   structural.
+
+## Changes
+
+**0.2.0**
+
+- CORP-007 matches whole words and looks only for words that say a machine made
+  the document. Product names and "synthetic", "diffusion", "transformer" and
+  "autoregressive" are no longer hints, and a document whose class is unknown
+  gives CORP-002 alone. Weaker signs give the new CORP-017 (MEDIUM).
+- CORP-010 fires only when the manifest claims more independent testifiers than
+  it has. Plain repetition of a testifier is the new CORP-016 (INFO), so a
+  manifest that had only this finding is now healthy.
+- New optional fields `independent_testifiers`, `corroborated_by` and
+  `machine_hints`, the flag `--machine-hint`, and a JSON Schema for the manifest.
+- The examples and this page use neutral names.
+
+**0.1.1**
+
+- CORP-005 compares points in time. Before, steps on either side of 1 January and
+  steps with different offsets could be ordered the wrong way round, and an
+  unreadable timestamp hid a step back in time.
+- New CORP-014: a timestamp that cannot be read is a MEDIUM finding. A manifest
+  that was healthy can therefore become needs-attention. Timestamps without
+  seconds are now read.
+- `downstream_of` may be a list of ids; new CORP-015 (MEDIUM) for a malformed one.
+- A field of an unexpected type gives a finding instead of a crash. An error
+  inside a rule gives verdict unknown and exit code 2.
+- `--json` prints one compact object per file and line, with the new keys `tool`
+  and `version`. Before, it printed indented objects.
+- `--disable` ignores case, and an unknown rule id is an error with exit code 2.
 
 ## Clean-room statement
 
@@ -157,8 +232,8 @@ the chain-of-custody rule are taken from the compass's primitives E5 and A1,
 which are published in Appendix B of *The Philosophical and Ethical Compass for
 Artificial Intelligence* under CC-BY-4.0. No third-party corpus-manifest tool,
 dataset card tool, data-BOM tool or linter was read, vendored or mirrored.
-The rule ids, the manifest schema, the heuristic rules (CORP-007, CORP-013),
-the verdict rollup, and the CLI contract are this lab's own.
+The rule ids, the manifest schema, the heuristic rules (CORP-007, CORP-013,
+CORP-017), the verdict rollup, and the CLI contract are this lab's own.
 
 ## Authorship and license
 

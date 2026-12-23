@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from typing import Iterable, Tuple
 
+from . import __version__
 from .model import Finding, ScanResult, Severity
 
 
@@ -102,8 +103,11 @@ def render_summary(result: ScanResult) -> str:
 # ---------------------------------------------------------------------------
 
 def render_json(result: ScanResult) -> str:
-    """A JSON report. Fields are stable: verdict, scanned, source, findings."""
+    """A JSON report on one line, so that several reports in a row are JSON
+    Lines. Fields are stable: tool, version, verdict, scanned, source, findings."""
     obj = {
+        "tool": "corpuslint",
+        "version": __version__,
         "verdict": result.verdict,
         "scanned": result.scanned,
         "source": result.source,
@@ -119,4 +123,4 @@ def render_json(result: ScanResult) -> str:
             for f in result.findings
         ],
     }
-    return json.dumps(obj, indent=2, ensure_ascii=True, sort_keys=True) + "\n"
+    return json.dumps(obj, separators=(",", ":"), ensure_ascii=True, sort_keys=True) + "\n"

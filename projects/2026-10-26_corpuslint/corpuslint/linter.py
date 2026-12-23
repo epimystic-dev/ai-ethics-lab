@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Iterable, List, Optional
+from typing import Iterable, List, Optional, Tuple
 
 from .model import (
     Document,
@@ -14,7 +14,7 @@ from .model import (
     Severity,
     Verdict,
 )
-from .rules import ALL_RULES, rule_by_id
+from .rules import ALL_RULES, _words, rule_by_id
 
 
 class LintError(Exception):
@@ -26,7 +26,7 @@ class LintError(Exception):
 # Manifest building
 # ---------------------------------------------------------------------------
 
-def _build_manifest(raw: dict) -> Manifest:
+def _build_manifest(raw: dict, machine_hints: Iterable[str] = ()) -> Manifest:
     if not isinstance(raw, dict):
         raise LintError("manifest root is not an object")
     docs_raw = raw.get("documents", [])
@@ -42,17 +42,44 @@ def _build_manifest(raw: dict) -> Manifest:
                 testimony_class=d.get("testimony_class"),
                 testifier=d.get("testifier"),
                 origin=d.get("origin"),
-                chain_of_custody=d.get("chain_of_custody") or [],
+                chain_of_custody=d.get("chain_of_custody"),
                 downstream_of=d.get("downstream_of"),
                 raw=d,
+                corroborated_by=d.get("corroborated_by"),
             )
         )
-    return Manifest(name=raw.get("name"), documents=docs, raw=raw)
+    own_hints = raw.get("machine_hints")
+    hints = list(own_hints) if isinstance(own_hints, list) else []
+    return Manifest(
+        name=raw.get("name"),
+        documents=docs,
+        raw=raw,
+        independent_testifiers=raw.get("independent_testifiers"),
+        # A hint without a word can match nothing; CORP-012 reports it.
+        machine_hints=[h for h in hints + list(machine_hints) if _words(h).strip()],
+    )
 
 
 # ---------------------------------------------------------------------------
 # Rule gating
 # ---------------------------------------------------------------------------
+
+def check_options(
+    disable: Optional[Iterable[str]] = None,
+    machine_hints: Optional[Iterable[str]] = None,
+) -> Tuple[List[str], List[str]]:
+    """The rule ids to disable, in upper case, and the machine hints. Raises
+    ValueError for an id that does not exist and for a hint without a word."""
+    known = {r.id for r in ALL_RULES}
+    ids = [str(d).upper() for d in disable or []]
+    unknown = [i for i in ids if i not in known]
+    if unknown:
+        raise ValueError("unknown rule id(s): " + ", ".join(unknown))
+    hints = list(machine_hints or [])
+    if not all(_words(h).strip() for h in hints):
+        raise ValueError("a machine hint must contain a letter or a digit")
+    return ids, hints
+
 
 def _active_rules(disable: Optional[Iterable[str]] = None, include_info: bool = True):
     disable_set = set(disable or [])
@@ -88,15 +115,21 @@ def lint(
     source: Optional[str] = None,
     disable: Optional[Iterable[str]] = None,
     include_info: bool = True,
+    machine_hints: Optional[Iterable[str]] = None,
 ) -> ScanResult:
     """Lint a parsed manifest. Returns a ScanResult. Raises LintError only if
     the manifest shape is so broken no rule can run (e.g. documents is not a
-    list) - every finding beyond that is a Finding, not an exception."""
-    manifest = _build_manifest(manifest_data)
+    list) or a rule itself fails - every finding beyond that is a Finding, not
+    an exception. Raises ValueError if `disable` names a rule that does not
+    exist or a machine hint has no word in it."""
+    disable, machine_hints = check_options(disable, machine_hints)
+    manifest = _build_manifest(manifest_data, machine_hints)
     findings: List[Finding] = []
     for rule in _active_rules(disable=disable, include_info=include_info):
-        for f in rule.check(manifest):
-            findings.append(f)
+        try:
+            findings.extend(rule.check(manifest))
+        except Exception as e:
+            raise LintError(f"internal error in {rule.id}: {type(e).__name__}") from e
     findings.sort(key=lambda f: (
         Severity.ladder().index(f.severity),
         f.rule_id,
@@ -115,10 +148,13 @@ def lint_path(
     *,
     disable: Optional[Iterable[str]] = None,
     include_info: bool = True,
+    machine_hints: Optional[Iterable[str]] = None,
 ) -> ScanResult:
     """Read a manifest file from disk and lint it. If the file cannot be read
     or parsed, returns a ScanResult with verdict UNKNOWN and no findings; the
-    error is attached as source so the caller can show it."""
+    error is attached as source so the caller can show it. Raises ValueError
+    for the same options as lint()."""
+    disable, machine_hints = check_options(disable, machine_hints)
     if not os.path.exists(path):
         return ScanResult(
             findings=[],
@@ -156,6 +192,7 @@ def lint_path(
             source=path,
             disable=disable,
             include_info=include_info,
+            machine_hints=machine_hints,
         )
     except LintError as e:
         return ScanResult(

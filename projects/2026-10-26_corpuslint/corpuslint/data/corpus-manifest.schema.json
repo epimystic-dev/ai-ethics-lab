@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/epimystic-dev/ai-ethics-lab/projects/2026-10-26_corpuslint/corpuslint/data/corpus-manifest.schema.json",
+  "title": "Corpus manifest",
+  "description": "The manifest corpuslint reads. Implements E5. The schema describes the shape only: that a testimony document needs a testifier, that custody steps are in order and that sources are independent is checked by the linter. Other fields are allowed.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Name by which the manifest can be referenced.",
+      "minLength": 1
+    },
+    "documents": {
+      "type": "array",
+      "description": "One entry for each document in the corpus.",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/document"
+      }
+    },
+    "independent_testifiers": {
+      "type": ["integer", "null"],
+      "description": "How many independent sources the corpus claims.",
+      "minimum": 0
+    },
+    "machine_hints": {
+      "type": ["array", "null"],
+      "description": "Names of the team's own text generators. Each must contain a letter or a digit.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "required": ["name", "documents"],
+  "$defs": {
+    "document": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document identifier, unique in the manifest.",
+          "minLength": 1
+        },
+        "testimony_class": {
+          "description": "The route by which the document's content was obtained.",
+          "enum": [
+            "perception",
+            "testimony",
+            "inference",
+            "comparison",
+            "postulation",
+            "non_apprehension",
+            "machine_generated"
+          ]
+        },
+        "testifier": {
+          "type": ["object", "null"],
+          "description": "The source that vouches for the document. Needed when the class is testimony.",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Name of the source.",
+              "minLength": 1
+            },
+            "domain": {
+              "type": "string",
+              "description": "Domain in which the source is scored.",
+              "minLength": 1
+            },
+            "trust_weight": {
+              "type": "number",
+              "description": "Weight of the source in that domain."
+            }
+          },
+          "required": ["name", "domain", "trust_weight"]
+        },
+        "origin": {
+          "type": "string",
+          "description": "A URL, a file path or an internal id.",
+          "minLength": 1
+        },
+        "chain_of_custody": {
+          "type": "array",
+          "description": "Who handled the document, how and when; earliest step first.",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        },
+        "downstream_of": {
+          "description": "The document or documents this one was made from.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        },
+        "corroborated_by": {
+          "type": ["array", "null"],
+          "description": "Ids of the documents that support this one.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": ["testimony_class", "origin", "chain_of_custody"]
+    },
+    "step": {
+      "type": "object",
+      "properties": {
+        "actor": {
+          "type": "string",
+          "description": "Person or program that made the step.",
+          "minLength": 1
+        },
+        "operation": {
+          "type": "string",
+          "description": "What was done.",
+          "minLength": 1
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "RFC 3339 timestamp. The seconds may be left out; without an offset the time is read as UTC.",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?([Zz]|[+-][0-9]{2}:?[0-9]{2})?$"
+        }
+      },
+      "required": ["actor", "operation", "timestamp"]
+    }
+  }
+}

@@ -5,6 +5,7 @@ Contract (shared across every linter in ai-ethics-lab):
   --help               rc 0
   --version            rc 0, prints 'corpuslint <version>'
   <unknown flag>       rc 2
+  <unknown rule id>    rc 2, for --disable
   <unreadable input>   rc 2, verdict=unknown on stderr
   clean input          rc 0, verdict=healthy
   INFO only            rc 0 (unless --strict), verdict=healthy with INFO lines
@@ -22,7 +23,7 @@ import sys
 from typing import List, Optional, Sequence
 
 from . import __version__
-from .linter import lint_path
+from .linter import check_options, lint_path
 from .model import Severity, Verdict
 from .report import render_json, render_summary, render_text
 from .rules import ALL_RULES
@@ -78,7 +79,8 @@ def _build_parser() -> argparse.ArgumentParser:
         help="lint one or more manifest files",
     )
     s_lint.add_argument("paths", nargs="+", help="manifest JSON file(s)")
-    s_lint.add_argument("--json", action="store_true", help="emit JSON on stdout")
+    s_lint.add_argument("--json", action="store_true",
+                        help="emit JSON on stdout, one object per line and file")
     s_lint.add_argument("--strict", action="store_true",
                         help="treat INFO and MEDIUM as blocking; exit 2 on any finding")
     s_lint.add_argument("--include-info", action="store_true", default=True,
@@ -87,6 +89,8 @@ def _build_parser() -> argparse.ArgumentParser:
                         help="skip INFO findings")
     s_lint.add_argument("--disable", action="append", default=[], metavar="RULE_ID",
                         help="disable a rule by id; repeatable")
+    s_lint.add_argument("--machine-hint", action="append", default=[], metavar="TEXT",
+                        help="name of a text generator of your own, for CORP-007; repeatable")
 
     sub.add_parser("rules", help="list the rules this version carries")
 
@@ -107,6 +111,11 @@ def _cmd_rules(stdout, stderr) -> int:
 
 
 def _cmd_lint(args, stdout, stderr) -> int:
+    try:
+        check_options(args.disable, args.machine_hint)
+    except ValueError as e:
+        _write(stderr, "corpuslint: " + str(e) + "\n")
+        return 2
     exit_code = 0
     first = True
     for path in args.paths:
@@ -114,10 +123,9 @@ def _cmd_lint(args, stdout, stderr) -> int:
             path,
             disable=args.disable,
             include_info=args.include_info,
+            machine_hints=args.machine_hint,
         )
         if args.json:
-            if not first:
-                _write(stdout, "\n")
             _write(stdout, render_json(result))
         else:
             if not first:
