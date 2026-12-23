@@ -19,13 +19,14 @@ Inventory shape (JSON):
 `scaffold_declaration` returns (declaration, warnings): the declaration is schema-valid for
 `compasskit audit`; the warnings name what the audit will flag so the team can see the gaps
 before running it. Unknown primitive ids raise ValueError; a declaration cannot be scaffolded
-over an unresolved id.
+over an unresolved id. An unknown layer, an `as_of` that is not a real date, or any other value
+the declaration schema refuses raises ValueError as well.
 
 For every Class B primitive adopted, a ratification stub is emitted with placeholder strings
 in the semantic fields (commitment, decision_maker, scope, bet, falsifier) and today's date
 in `date` and `review_date`. The stub satisfies the ratification-record schema but will fail
-`ratification_findings` because `review_date` must fall after `date`, so the audit still
-reports the record as needing attention until the team fills it in.
+`ratification_findings` until every placeholder is replaced and `review_date` falls after
+`date`, so the audit still reports the record until the team fills it in.
 """
 
 from __future__ import annotations
@@ -33,6 +34,9 @@ from __future__ import annotations
 import datetime as _dt
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from . import __version__
+from .audit import LAYERS, deployment_validator
+from .registers import real_date
 from .spec import Compass
 
 INVENTORY_REQUIRED = ("system", "primitives")
@@ -49,6 +53,8 @@ def _validate_inventory(inventory: Mapping[str, Any]) -> None:
             raise ValueError("inventory missing required field: %s" % key)
     if not isinstance(inventory["system"], str) or not inventory["system"].strip():
         raise ValueError("inventory.system must be a non-empty string")
+    if inventory.get("as_of") is not None and real_date(inventory["as_of"]) is None:
+        raise ValueError("inventory.as_of must be a real date, YYYY-MM-DD, not %r" % (inventory["as_of"],))
     primitives = inventory["primitives"]
     if not isinstance(primitives, list) or not primitives:
         raise ValueError("inventory.primitives must be a non-empty list")
@@ -62,6 +68,11 @@ def _validate_inventory(inventory: Mapping[str, Any]) -> None:
         if extra:
             raise ValueError("inventory.primitives[%d] has unknown fields: %s"
                              % (n, ", ".join(sorted(extra))))
+        if not isinstance(item["id"], str) or not item["id"].strip():
+            raise ValueError("inventory.primitives[%d].id must be a non-empty string" % n)
+        if item["layer"] not in LAYERS:
+            raise ValueError("inventory.primitives[%d].layer must be one of %s, not %r"
+                             % (n, ", ".join(LAYERS), item["layer"]))
 
 
 def _ratification_stub(primitive_id: str, as_of: str) -> Dict[str, Any]:
@@ -83,8 +94,8 @@ def scaffold_declaration(inventory: Mapping[str, Any],
                          ) -> Tuple[Dict[str, Any], List[str]]:
     """Build a deployment declaration from an inventory checklist.
 
-    Returns (declaration, warnings). Raises ValueError on unknown primitive ids or on an
-    inventory that does not meet the input shape.
+    Returns (declaration, warnings). Raises ValueError on unknown primitive ids, on an
+    inventory that does not meet the input shape, or if the result would not be schema-valid.
     """
     _validate_inventory(inventory)
     c = compass or Compass.load()
@@ -131,6 +142,8 @@ def scaffold_declaration(inventory: Mapping[str, Any],
 
     if "E1" not in {p for p in canonical_ids}:
         warnings.append("E1 is not in the inventory; restraint comes before capability (Chapter 49)")
+    elif not any(a["id"] == "E1" and a["layer"] == "architecture" for a in adopted):
+        warnings.append("E1 is not declared at the architecture layer; the audit will report AUD-002")
 
     answered = {c.get(pid)["question"] for pid in canonical_ids}
     for q in c.questions():
@@ -140,10 +153,16 @@ def scaffold_declaration(inventory: Mapping[str, Any],
     declaration: Dict[str, Any] = {
         "system": inventory["system"].strip(),
         "as_of": as_of,
+        "compass_version": c.version,
+        "compasskit_version": __version__,
         "adopted": adopted,
         "refused": [],
         "ratifications": ratifications,
         "floor_register": [],
         "bets": [],
     }
+    errs = deployment_validator().errors(declaration)
+    if errs:
+        raise ValueError("the inventory does not give a valid declaration: "
+                         + "; ".join("%s %s" % e for e in errs[:6]))
     return declaration, warnings

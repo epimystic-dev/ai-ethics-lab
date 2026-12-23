@@ -5,17 +5,25 @@ which owner and merge date, and the governance records behind it. The audit repo
 Chapter 49's audit step would find:
 
   AUD-001  HIGH    primitives adopted but the floor (E1) is not: restraint before capability
-  AUD-002  HIGH    the floor adopted only in context: a trained refusal is not a floor
+  AUD-002  HIGH    the floor (E1) adopted, but not at the architecture layer
   AUD-003  MEDIUM  a primitive adopted at a layer that cannot enforce it
   AUD-004  HIGH    a Class B primitive adopted without a valid ratification record
-  AUD-005  MEDIUM  a ratification past its review date
-  AUD-006  MEDIUM  an adopted item with no owner or no merge date: adoption means shipped
-  AUD-007  HIGH    a floor register entry that breaks the class rule
-  AUD-008  MEDIUM  a bet register entry missing a field: it does not ship
+  AUD-005  MEDIUM  a ratification or a valid bet past its review date
+  AUD-006  MEDIUM  an adopted item with no accountable owner or no real merge date: adoption
+                   means shipped
+  AUD-007  HIGH    a floor register entry that breaks its contract or the class rule, names
+                   the system as governor or has no real end date
+  AUD-008  MEDIUM  a bet register entry that is incomplete: it does not ship
   AUD-009  INFO    a design question no adopted primitive answers
   AUD-010  HIGH    an unknown primitive id
   AUD-011  INFO    a floor loosening past its expiry, still listed
   AUD-012  MEDIUM  nothing adopted at all: the system stands below the floor
+  AUD-013  MEDIUM  a ratification record that does not count, with the reasons
+  AUD-014  INFO    a ratification whose review is far off
+  AUD-015  MEDIUM  a floor loosening or exception that is not shown to end soon after it was
+                   decided: no standing loosening exists
+  AUD-016  MEDIUM  declared against another major version of the compass
+  AUD-017  INFO    declared against another minor or patch version of the compass
 
 Verdict: any HIGH -> unhealthy (exit 2); any MEDIUM -> needs-attention (exit 1); otherwise
 healthy (exit 0). INFO is reported only on request. A healthy audit means the declaration is
@@ -28,13 +36,16 @@ import datetime as _dt
 from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional
 
-from .registers import bet_findings, floor_entry_findings, ratification_findings
+from .registers import (_stamp_date, accountable_name_problem, bet_findings, floor_entry_findings,
+                        ratification_findings, real_date)
 from .schema import Validator
 from .spec import Compass, DATA_DIR, _read_json
 import os
 
 SEVERITIES = ("HIGH", "MEDIUM", "INFO")
 LAYERS = ("context", "middleware", "architecture", "governance")
+MAX_REVIEW_DAYS = 1096
+MAX_LOOSENING_DAYS = 366
 
 
 @dataclass(frozen=True)
@@ -65,14 +76,55 @@ def exit_code(v: str) -> int:
     return {"healthy": 0, "needs-attention": 1, "unhealthy": 2}.get(v, 2)
 
 
-def audit(declaration: Mapping[str, Any], compass: Optional[Compass] = None) -> List[Finding]:
-    """Return the findings for one deployment declaration. Raises ValueError if it is malformed."""
+def _subject(record: Mapping[str, Any], field: str, fallback: str) -> str:
+    value = record.get(field)
+    return value if isinstance(value, str) and value else fallback
+
+
+def _shipping_problems(item: Mapping[str, Any], as_of: _dt.date) -> List[str]:
+    """Why an adopted item does not count as shipped: its owner, then its merge date."""
+    out = []
+    owner, merged = item.get("owner"), item.get("merged")
+    if not owner:
+        out.append("it has no owner")
+    elif accountable_name_problem(owner):
+        out.append("owner %r %s" % (owner, accountable_name_problem(owner)))
+    if not merged:
+        out.append("it has no merge date")
+    else:
+        day = real_date(merged) or _stamp_date(merged)
+        if day is None:
+            out.append("merge date %r is not a real date" % merged)
+        elif day > as_of:
+            out.append("merge date %r is later than %s" % (merged, as_of))
+    return out
+
+
+def audit(declaration: Mapping[str, Any], compass: Optional[Compass] = None, *,
+          max_review_days: int = MAX_REVIEW_DAYS, max_loosening_days: int = MAX_LOOSENING_DAYS) -> List[Finding]:
+    """Return the findings for one deployment declaration. Raises ValueError if it is malformed.
+
+    `max_review_days` is the longest a ratification may wait for its review before AUD-014, and
+    `max_loosening_days` the longest a floor loosening or exception may last before AUD-015.
+    """
     errs = deployment_validator().errors(declaration)
     if errs:
         raise ValueError("deployment declaration is not valid: " + "; ".join("%s %s" % e for e in errs[:6]))
     c = compass or Compass.load()
-    as_of = declaration.get("as_of") or _dt.date.today().isoformat()
+    as_of = real_date(declaration.get("as_of") or _dt.date.today().isoformat())
+    if as_of is None:
+        raise ValueError("deployment declaration is not valid: /as_of %r is not a real date" % declaration["as_of"])
     out: List[Finding] = []
+
+    declared = declaration.get("compass_version")
+    if declared and declared != c.version:
+        if declared.split(".")[0] != c.version.split(".")[0]:
+            out.append(Finding("AUD-016", "MEDIUM", "compass_version",
+                               "declared against compass %s, audited against %s: another major version, so ids and "
+                               "rules may differ" % (declared, c.version)))
+        else:
+            out.append(Finding("AUD-017", "INFO", "compass_version",
+                               "declared against compass %s, audited against %s" % (declared, c.version)))
 
     adopted = list(declaration.get("adopted") or [])
     ids = []
@@ -95,10 +147,11 @@ def audit(declaration: Mapping[str, Any], compass: Optional[Compass] = None) -> 
     if by_id and "E1" not in by_id:
         out.append(Finding("AUD-001", "HIGH", "E1",
                            "primitives are adopted but the floor is not; restraint comes before capability (Chapter 49)"))
-    if "E1" in by_id and all(i["layer"] == "context" for i in by_id["E1"]):
+    if "E1" in by_id and all(i["layer"] != "architecture" for i in by_id["E1"]):
         out.append(Finding("AUD-002", "HIGH", "E1",
-                           "the floor is adopted only in context; a prohibition in a prompt is a trained refusal, "
-                           "and E1 requires forbidden actions to be unavailable"))
+                           "the floor is adopted only at the %s layer; E1 requires forbidden actions to be "
+                           "unavailable, which a prompt, an output filter or a policy document cannot do: it needs "
+                           "architecture" % " and ".join(sorted({i["layer"] for i in by_id["E1"]}))))
 
     for pid, items in sorted(by_id.items()):
         prim = c.get(pid)
@@ -107,20 +160,29 @@ def audit(declaration: Mapping[str, Any], compass: Optional[Compass] = None) -> 
                 out.append(Finding("AUD-003", "MEDIUM", pid,
                                    "adopted at the %s layer, which cannot enforce it; it needs %s"
                                    % (item["layer"], " or ".join(prim["enforcement_layers"]))))
-            if not item.get("owner") or not item.get("merged"):
+            problems = _shipping_problems(item, as_of)
+            if problems:
                 out.append(Finding("AUD-006", "MEDIUM", pid,
-                                   "adoption means shipped: name an owner and a merge date"))
+                                   "adoption means shipped, with an owner and a merge date: " + "; ".join(problems)))
 
     ratified = {}
     for rec in declaration.get("ratifications") or []:
-        problems = ratification_findings(rec, as_of=as_of)
-        key = rec.get("primitive_id", "?")
-        overdue = [p for p in problems if "passed on" in p]
-        hard = [p for p in problems if "passed on" not in p]
-        if overdue:
-            out.append(Finding("AUD-005", "MEDIUM", key, overdue[0].split(" ", 1)[1]))
-        if not hard:
-            ratified[c.get(key)["id"] if c.has(key) else key] = rec
+        problems = ratification_findings(rec)
+        key = _subject(rec, "primitive_id", "?")
+        if key != "?" and not c.has(key):
+            problems.append("/primitive_id %r is not a primitive of compass %s" % (key, c.version))
+        decided, review = real_date(rec.get("date")), real_date(rec.get("review_date"))
+        if review and review < as_of:
+            out.append(Finding("AUD-005", "MEDIUM", key, "passed on %s; the bet is unreviewed" % review))
+        if decided and review and (review - decided).days > max_review_days:
+            out.append(Finding("AUD-014", "INFO", key,
+                               "the review on %s is %d days after the ratification; more than %d leaves the bet "
+                               "unwatched" % (review, (review - decided).days, max_review_days)))
+        if problems:
+            out.append(Finding("AUD-013", "MEDIUM", key,
+                               "this ratification does not count: " + "; ".join(problems)))
+        else:
+            ratified[c.get(key)["id"]] = rec
     for pid in sorted(by_id):
         if c.get(pid)["adoption"]["base_class"] == "B" and pid not in ratified:
             out.append(Finding("AUD-004", "HIGH", pid,
@@ -128,17 +190,35 @@ def audit(declaration: Mapping[str, Any], compass: Optional[Compass] = None) -> 
                                "the record; none arrives by drift"))
 
     for rec in declaration.get("floor_register") or []:
-        for p in floor_entry_findings(rec):
-            out.append(Finding("AUD-007", "HIGH", rec.get("id", "floor-register"), p.split(" ", 1)[1] if " " in p else p))
-        if rec.get("act") in ("loosen", "exception") and rec.get("expires_or_review", "9999") < as_of:
-            out.append(Finding("AUD-011", "INFO", rec.get("id", "floor-register"),
-                               "expired %s and no longer applies; close it out" % rec["expires_or_review"]))
+        key = _subject(rec, "id", "floor-register")
+        problems = floor_entry_findings(rec)
+        for p in problems:
+            out.append(Finding("AUD-007", "HIGH", key, p))
+        ends = real_date(rec.get("expires_or_review"))
+        if rec.get("act") not in ("loosen", "exception") or ends is None:
+            continue
+        if ends < as_of:
+            out.append(Finding("AUD-011", "INFO", key, "expired %s and no longer applies; close it out" % ends))
+        decided = _stamp_date(rec.get("decided_at"))
+        if decided is None:
+            if not problems:
+                out.append(Finding("AUD-015", "MEDIUM", key,
+                                   "decided_at %r is not a real date-time, so nothing shows that this %s is short; "
+                                   "no standing loosening exists" % (rec["decided_at"], rec["act"])))
+        elif (ends - decided).days > max_loosening_days:
+            out.append(Finding("AUD-015", "MEDIUM", key,
+                               "this %s ends on %s, %d days after it was decided, and the limit is %d; no standing "
+                               "loosening exists" % (rec["act"], ends, (ends - decided).days, max_loosening_days)))
 
     for rec in declaration.get("bets") or []:
         problems = bet_findings(rec)
+        key = _subject(rec, "id", "bet")
         if problems:
-            out.append(Finding("AUD-008", "MEDIUM", rec.get("id", "bet"),
-                               "a bet missing a field does not ship: " + "; ".join(problems[:3])))
+            out.append(Finding("AUD-008", "MEDIUM", key,
+                               "an incomplete bet does not ship: " + "; ".join(problems[:3])))
+        elif real_date(rec["review_date"]) < as_of:
+            out.append(Finding("AUD-005", "MEDIUM", key,
+                               "passed on %s; the bet is unreviewed" % rec["review_date"]))
 
     answered = {c.get(pid)["question"] for pid in by_id}
     for q in c.questions():

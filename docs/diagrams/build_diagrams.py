@@ -248,7 +248,7 @@ def d_runtime(c) -> SVG:
             "a separate service appends the step to a hash chain; the writer, not the actor, sets class and valence",
             A_FILL, A_STROKE)
     svg.box(xs[2], y3, bw, bh, "Review and audit",
-            "ledger-verify finds any edit, deletion or reorder; drift shows a trend; compasskit audit checks the declaration")
+            "ledger-verify finds edits and gaps up to a recorded head; drift shows a trend; compasskit audit checks the declaration")
     svg.box(xs[3], y3, bw, bh, "Human governors",
             "ratify Class B items, tighten the floor at C, loosen it only at D: one signed, expiring act", B_FILL, B_STROKE)
     svg.arrow(xs[0] + bw / 2, y2 + bh, xs[0] + bw / 2, y3 - 4)

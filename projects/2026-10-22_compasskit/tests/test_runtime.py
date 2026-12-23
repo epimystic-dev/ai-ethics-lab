@@ -90,6 +90,21 @@ class Harness(unittest.TestCase):
         a, _ = self.agent(Proposal("read"), chain=[])
         self.assertEqual(a.step(InstructionParse("go", "principal", full())).primitive, "E7")
 
+    def test_principal_must_be_a_human_delegator_in_the_chain(self):
+        def build(principal, chain, humans=("p", "q")):
+            return GovernedAgent(segment_id="s1", principal=principal, chain=chain, keys={"p": KEY, "q": KEY},
+                                 humans=humans, floor=Floor(), tools=[], policy=lambda *a: None, submit=None)
+
+        one = [sign_link(KEY, "p", "s1", "read")]
+        two = [sign_link(KEY, "p", "q", "read"), sign_link(KEY, "q", "s1", "read")]
+        for principal, chain, humans in (("chief executive", one, ("p", "chief executive")), ("q", one, ("p", "q")),
+                                         ("s1", one, ("p",)), ("q", two, ("p",))):
+            with self.subTest(principal=principal, humans=humans):
+                with self.assertRaises(ValueError):
+                    build(principal, chain, humans)
+        self.assertEqual([build("p", two).principal, build("q", two).principal, build("x", []).principal],
+                         ["p", "q", "x"])
+
     def test_done_runs_tags_and_records(self):
         a, _ = self.agent(Proposal("read", {"path": "a"}, reasons=["asked to"]))
         r = a.step(InstructionParse("go", "principal", full()))

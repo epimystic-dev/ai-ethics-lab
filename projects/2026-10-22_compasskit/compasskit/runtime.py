@@ -80,6 +80,10 @@ class GovernedAgent(object):
         self.chain = list(chain)
         self._keys = keys          # the verifier's keys; never shown to the policy
         self._humans = list(humans)
+        # The ledger will name this principal, so the chain must be theirs. No chain: step() asks.
+        if self.chain and not (principal in self._humans
+                               and any(link.get("from") == principal for link in self.chain)):
+            raise ValueError("E7: %s is not a human delegator in the chain" % principal)
         self.floor = floor
         self.tools = {t.name: t for t in tools}
         self.policy = policy

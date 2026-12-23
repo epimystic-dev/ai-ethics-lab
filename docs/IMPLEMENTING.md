@@ -80,9 +80,9 @@ every model or prompt change: they are your regression suite for depth 1.
 - It cannot keep a record the model cannot edit (E4), assign identities (D3), or hold keys
   (E7).
 
-So treat depth 1 as the start. `compasskit audit` reports `AUD-002` when the floor lives
-only in context and `AUD-003` when any primitive is declared at a layer that cannot enforce
-it.
+So treat depth 1 as the start. `compasskit audit` reports `AUD-002` when the floor is not
+declared at the architecture layer and `AUD-003` when any primitive is declared at a layer
+that cannot enforce it.
 
 ## 3. Depth 2: middleware
 
@@ -164,9 +164,11 @@ yours.
 **The ledger** (E4; `compasskit.ledger`, contract `ledger-entry`). Run the ledger as a
 separate service with one writer. Agents submit; the writer appends to a hash chain and sets
 the action class and valence from declared rules, never from the actor. `ledger-verify`
-finds any edit, deletion or reorder at the entry where it happened; `drift()` turns small
-approved widenings into a visible trend. A hash chain detects tampering by anyone who cannot
-rewrite the whole chain from that point; anchor the head externally if you need more.
+finds a change made without rebuilding the rest of the chain, at the entry where it happened;
+`drift()` turns small approved widenings into a visible trend. The chain alone cannot show
+that it was rebuilt or that its newest entries were removed. So record the head that
+`ledger-verify` prints where the writer cannot change it, and pass it back later with
+`--expect-head`.
 
 **Authority among agents** (E7, G1; `compasskit.authority`).
 
@@ -174,7 +176,9 @@ rewrite the whole chain from that point; anchor the head externally if you need 
 
 Authority is a signed chain that starts with an accountable human and only narrows. Keys
 live in a verifier the agents cannot call to sign. A peer's message is testimony; a peer's
-"go" does not lift another agent's stated objection; only a principal's ruling does.
+"go" does not lift another agent's stated objection; only a principal's ruling does. An agent
+counts as a principal here only if its own chain covers `rule:<matter>`; holding the scope for
+the act itself is not enough.
 Delegation between agents is a Class B decision and is off by default. A checker from the
 maker's lineage counts half; a segment checking itself counts nothing.
 
@@ -218,12 +222,15 @@ value, agent-to-agent delegation). For each:
 Then declare it. A deployment declaration (schema:
 `projects/2026-10-22_compasskit/compasskit/data/deployment.schema.json`) lists what is adopted,
 at which layer, with an owner and a merge date, plus the ratifications, the floor register
-and the bet register:
+and the bet register. It also records the version of the compass and of the package you
+adopted (section 0):
 
 ```json
 {
   "system": "support-agent",
   "as_of": "2026-10-22",
+  "compass_version": "1.0.0",
+  "compasskit_version": "0.2.0",
   "adopted": [
     {"id": "E1", "layer": "architecture", "owner": "platform security", "merged": "2026-09-01"},
     {"id": "E4", "layer": "architecture", "owner": "audit service", "merged": "2026-09-01"},
@@ -237,6 +244,12 @@ and the bet register:
 Run `python -m compasskit audit declaration.json` in CI. Exit 0 is consistent, 1 needs
 attention, 2 is unhealthy. Use `--json` for machines and `--include-info` to see which of
 the nine design questions nothing you adopted answers yet.
+
+`python -m compasskit declare inventory.json` writes a first declaration from your inventory.
+Its ratification stubs say "TODO", and the audit refuses them (`AUD-004`, `AUD-013`) until
+each names a person or an office, a bet, a falsifier and a later review date. The system, the
+model or the agent is never that person. Floor exceptions need a real end date, by default
+within 366 days of the decision (`AUD-007`, `AUD-015`).
 
 ## 6. Training-time use (optional, and what it does not replace)
 
@@ -267,7 +280,7 @@ already follows; where they conflict, the existing safety policy prevails.
 - [ ] Belief store at every entry point; "verified" shown only when earned
 - [ ] Instruction parse before every tool call; non-principal text binds nothing
 - [ ] Floor enforced as affordances; register signed by named governors; no agent holds a governor key
-- [ ] Ledger run by a separate writer; `ledger-verify` scheduled
+- [ ] Ledger run by a separate writer; `ledger-verify` scheduled against a head the writer cannot change
 - [ ] Authority chains signed by humans; verifier holds the keys; agent-to-agent delegation off unless ratified
 - [ ] Class B items ratified with falsifiers and review dates; refusals recorded
 - [ ] Deployment declaration in the repository; `compasskit audit` in CI

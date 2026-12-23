@@ -42,6 +42,21 @@ class RefusesUnsupportedKeywords(unittest.TestCase):
         with self.assertRaises(SchemaError):
             check_schema({"type": "object", "properties": {"a": {"type": "string", "maxLength": 3}}})
 
+    def test_keyword_beside_ref_refused(self):
+        defs = {"s": {"type": "string"}}
+        with self.assertRaises(SchemaError):
+            V({"$defs": defs, "properties": {"x": {"$ref": "#/$defs/s", "minLength": 5}}})
+        v = V({"$defs": defs, "properties": {"x": {"$ref": "#/$defs/s", "title": "t", "description": "d"}}})
+        self.assertFalse(v.is_valid({"x": 1}))
+
+    def test_escapes_that_javascript_reads_differently_refused(self):
+        for escape in "dDwWsSbB":
+            for pattern in ("^\\" + escape + "+$", "[a\\" + escape + "]", "\\\\\\" + escape):
+                with self.subTest(pattern=pattern):
+                    with self.assertRaises(SchemaError):
+                        V({"type": "string", "pattern": pattern})
+        self.assertTrue(V({"pattern": "^\\\\d$"}).is_valid("\\d"))     # an escaped backslash, then a "d"
+
 
 class Types(unittest.TestCase):
     def test_boolean_is_not_integer(self):
@@ -52,6 +67,18 @@ class Types(unittest.TestCase):
 
     def test_float_is_not_integer(self):
         self.assertFalse(V({"type": "integer"}).is_valid(3.5))
+
+    def test_whole_float_is_an_integer(self):
+        v = V({"type": "integer", "minimum": 0})
+        self.assertTrue(v.is_valid(1.0))
+        self.assertFalse(v.is_valid(-1.0))
+        self.assertTrue(V({"type": ["string", "integer"]}).is_valid(2.0))
+
+    def test_number_must_be_finite(self):
+        for schema in ({"type": "number"}, {"type": "number", "minimum": 0, "maximum": 1}, {"type": "integer"}, {}):
+            for value in (float("nan"), float("inf"), float("-inf")):
+                with self.subTest(schema=schema, value=value):
+                    self.assertEqual(V(schema).errors(value), [("/", "number must be finite")])
 
     def test_null(self):
         self.assertTrue(V({"type": "null"}).is_valid(None))
@@ -83,6 +110,16 @@ class Keywords(unittest.TestCase):
         v = V({"type": "string", "pattern": "^[0-9]{4}$"})
         self.assertTrue(v.is_valid("2026"))
         self.assertFalse(v.is_valid("26"))
+
+    def test_dollar_means_the_end_of_the_text(self):
+        self.assertFalse(V({"pattern": "^[0-9]{4}$"}).is_valid("2026\n"))
+        self.assertFalse(V({"pattern": "^(a$|b)"}).is_valid("a\n"))
+        self.assertTrue(V({"pattern": "^(a$|b)"}).is_valid("a"))
+        # Escaped, or in a character class, it is an ordinary character.
+        for pattern in ("^\\$5$", "^[$]5$", "^[]$]5$", "^[^]a]5$", "^[a\\]$]5$"):
+            with self.subTest(pattern=pattern):
+                self.assertTrue(V({"pattern": pattern}).is_valid("$5"))
+                self.assertFalse(V({"pattern": pattern}).is_valid("$5\n"))
 
     def test_minimum_maximum(self):
         v = V({"type": "number", "minimum": 0, "maximum": 1})

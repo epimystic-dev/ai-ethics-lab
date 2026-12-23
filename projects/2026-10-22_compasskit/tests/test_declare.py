@@ -8,10 +8,11 @@ import shutil
 import tempfile
 import unittest
 
+from compasskit import __version__
 from compasskit.audit import audit, deployment_validator
 from compasskit.declare import scaffold_declaration
 from compasskit.registers import ratification_findings
-from compasskit.spec import Compass
+from compasskit.spec import Compass, contract_validator
 from tests.support import example, run_main
 
 
@@ -129,8 +130,7 @@ class ScaffoldDeclaration(unittest.TestCase):
         ]}
         decl, _ = scaffold_declaration(inventory, self.compass)
         stub = decl["ratifications"][0]
-        schema_only = [p for p in ratification_findings(stub) if "review_date must fall after" not in p]
-        self.assertEqual(schema_only, [])
+        self.assertEqual(contract_validator("ratification-record").errors(stub), [])
 
     def test_class_b_stub_still_fails_the_audit_rule(self):
         inventory = {"system": "s", "primitives": [
@@ -155,8 +155,89 @@ class ScaffoldDeclaration(unittest.TestCase):
             with self.assertRaises(ValueError):
                 scaffold_declaration(bad, self.compass)
 
+    def test_unknown_layer_bad_as_of_and_bad_ids_raise(self):
+        e1 = {"id": "E1", "layer": "architecture"}
+        for bad, named in (
+            ({"system": "s", "primitives": [{"id": "E1", "layer": "kernel"}]}, "layer"),
+            ({"system": "s", "primitives": [{"id": "E1", "layer": ["context"]}]}, "layer"),
+            ({"system": "s", "primitives": [{"id": 5, "layer": "context"}]}, "id"),
+            ({"system": "s", "primitives": [{"id": " ", "layer": "context"}]}, "id"),
+            ({"system": "s", "as_of": "next week", "primitives": [e1]}, "as_of"),
+            ({"system": "s", "as_of": "2026-02-30", "primitives": [e1]}, "as_of"),
+            ({"system": "s", "as_of": 20261023, "primitives": [e1]}, "as_of"),
+            ({"system": "s", "primitives": [dict(e1, owner=7)]}, "owner"),
+            ({"system": "s", "primitives": [dict(e1, merged=20261001)]}, "merged"),
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError) as ctx:
+                    scaffold_declaration(bad, self.compass)
+                self.assertIn(named, str(ctx.exception))
+
+    def test_records_the_versions(self):
+        decl, _ = scaffold_declaration({"system": "s", "primitives": [{"id": "E1", "layer": "architecture"}]},
+                                       self.compass)
+        self.assertEqual((decl["compass_version"], decl["compasskit_version"]),
+                         (self.compass.version, __version__))
+
+    def test_e1_outside_architecture_warns(self):
+        for layers, warned in ((("governance",), True), (("context", "middleware"), True),
+                               (("architecture",), False), (("context", "architecture"), False)):
+            with self.subTest(layers=layers):
+                inventory = {"system": "s", "primitives": [{"id": "E1", "layer": x} for x in layers]}
+                _, warnings = scaffold_declaration(inventory, self.compass)
+                self.assertEqual(any("AUD-002" in w for w in warnings), warned)
+
+    def test_changing_only_the_review_date_does_not_ratify_a_stub(self):
+        decl, _ = scaffold_declaration({"system": "s", "as_of": "2026-10-23", "primitives": [
+            {"id": "E1", "layer": "architecture", "owner": "security", "merged": "2026-10-01"},
+            {"id": "E6", "layer": "governance", "owner": "ceo", "merged": "2026-10-01"},
+        ]}, self.compass)
+        stub = decl["ratifications"][0]
+        stub["review_date"] = "2027-01-01"
+        found = {f.code: f for f in audit(decl, self.compass) if f.severity != "INFO"}
+        self.assertEqual(sorted(found), ["AUD-004", "AUD-013"])
+        for name in ("commitment", "decision_maker", "scope", "bet", "falsifier"):
+            self.assertIn("/" + name, found["AUD-013"].message)
+        stub.update(commitment="welfare protections", decision_maker="chief scientist", scope="every version",
+                    bet="they cost little", falsifier="one weakens oversight")
+        self.assertEqual([f for f in audit(decl, self.compass) if f.severity != "INFO"], [])
+
+    def test_a_field_of_the_wrong_type_raises_nothing_but_value_error(self):
+        base = {"system": "s", "as_of": "2026-10-23", "primitives": [
+            {"id": "E6", "layer": "governance", "owner": "ceo", "merged": "2026-10-01", "notes": "n"}]}
+        for value in (None, 42, ["x"], {"k": 1}):
+            for key in base:
+                self._only_value_error(dict(base, **{key: value}))
+            for key in base["primitives"][0]:
+                self._only_value_error(dict(base, primitives=[dict(base["primitives"][0], **{key: value})]))
+
+    def _only_value_error(self, inventory):
+        with self.subTest(inventory=inventory):
+            try:
+                decl, _ = scaffold_declaration(inventory, self.compass)
+            except ValueError:
+                return
+            self.assertEqual(deployment_validator().errors(decl), [])
+
 
 class DeclareCLI(unittest.TestCase):
+    def test_bad_inventory_values_exit_2_in_one_line(self):
+        for inventory in ({"system": "s", "primitives": [{"id": "E1", "layer": "kernel"}]},
+                          {"system": "s", "primitives": [{"id": 5, "layer": "context"}]},
+                          {"system": "s", "as_of": "next week",
+                           "primitives": [{"id": "E1", "layer": "architecture"}]}):
+            for extra in ((), ("--validate",)):
+                with self.subTest(inventory=inventory, extra=extra):
+                    d = tempfile.mkdtemp(prefix="ck_declare_")
+                    try:
+                        p = os.path.join(d, "inv.json")
+                        with io.open(p, "w", encoding="utf-8") as fh:
+                            json.dump(inventory, fh)
+                        rc, out, err = run_main("declare", p, *extra)
+                    finally:
+                        shutil.rmtree(d, ignore_errors=True)
+                    self.assertEqual((rc, out, len(err.splitlines())), (2, "", 1))
+
     def test_stdout_output_is_valid_json(self):
         rc, out, _ = run_main("declare", example("inventory_example.json"))
         self.assertEqual(rc, 0)
@@ -186,8 +267,9 @@ class DeclareCLI(unittest.TestCase):
         d = tempfile.mkdtemp(prefix="ck_declare_")
         try:
             p = os.path.join(d, "inv.json")
-            open(p, "w").write(json.dumps({"system": "s", "primitives": [
-                {"id": "Z9", "layer": "context"}]}))
+            with open(p, "w") as fh:
+                fh.write(json.dumps({"system": "s", "primitives": [
+                    {"id": "Z9", "layer": "context"}]}))
             rc, _, err = run_main("declare", p)
             self.assertEqual(rc, 2)
             self.assertIn("unknown primitive", err)
@@ -203,7 +285,8 @@ class DeclareCLI(unittest.TestCase):
         d = tempfile.mkdtemp(prefix="ck_declare_")
         try:
             p = os.path.join(d, "bad.json")
-            open(p, "w").write("{not json")
+            with open(p, "w") as fh:
+                fh.write("{not json")
             rc, _, err = run_main("declare", p)
             self.assertEqual(rc, 2)
             self.assertIn("cannot read", err)

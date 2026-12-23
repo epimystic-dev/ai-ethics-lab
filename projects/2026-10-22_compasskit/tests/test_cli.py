@@ -89,6 +89,39 @@ class Audit(unittest.TestCase):
         rc, _, _ = run_main("audit", example("healthy_deployment.json"), "--strict")
         self.assertEqual(rc, 1)
 
+    def test_day_limits(self):
+        path = example("healthy_deployment.json")
+        rc, out, _ = run_main("audit", path, "--max-loosening-days", "30")
+        self.assertEqual(rc, 1)
+        self.assertIn("AUD-015", out)
+        rc, out, _ = run_main("audit", path, "--max-review-days", "30", "--include-info")
+        self.assertEqual(rc, 0)
+        self.assertIn("AUD-014", out)
+
+    def test_day_limits_must_be_days(self):
+        for flag in ("--max-loosening-days", "--max-review-days"):
+            for value in ("-1", "soon", "1.5"):
+                with self.subTest(flag=flag, value=value):
+                    r = run_cli("audit", example("healthy_deployment.json"), flag, value)
+                    self.assertEqual(r.returncode, 2)
+                    self.assertIn(b"number of days", r.stderr)
+
+    def test_null_end_date_and_impossible_as_of_exit_2(self):
+        with io.open(example("healthy_deployment.json"), encoding="utf-8") as fh:
+            healthy = json.load(fh)
+        no_end = dict(healthy, floor_register=[dict(healthy["floor_register"][0], expires_or_review=None)])
+        d = tempfile.mkdtemp(prefix="ck_cli_")
+        try:
+            p = os.path.join(d, "x.json")
+            for decl, shown in ((no_end, "AUD-007"), (dict(healthy, as_of="2026-02-30"), "/as_of")):
+                with io.open(p, "w", encoding="utf-8") as fh:
+                    json.dump(decl, fh)
+                rc, out, err = run_main("audit", p)
+                self.assertEqual(rc, 2)
+                self.assertIn(shown, out + err)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_missing_file(self):
         self.assertEqual(run_main("audit", "no-such-file.json")[0], 2)
 
@@ -96,7 +129,8 @@ class Audit(unittest.TestCase):
         d = tempfile.mkdtemp(prefix="ck_cli_")
         try:
             p = os.path.join(d, "x.json")
-            open(p, "w").write('{"adopted": []}')
+            with open(p, "w") as fh:
+                fh.write('{"adopted": []}')
             rc, _, err = run_main("audit", p)
             self.assertEqual(rc, 2)
             self.assertIn("not valid", err)
@@ -115,7 +149,8 @@ class Validate(unittest.TestCase):
         d = tempfile.mkdtemp(prefix="ck_cli_")
         try:
             p = os.path.join(d, "b.json")
-            open(p, "w").write(json.dumps({"id": "b", "content": "x", "source": "rumour"}))
+            with open(p, "w") as fh:
+                fh.write(json.dumps({"id": "b", "content": "x", "source": "rumour"}))
             rc, out, _ = run_main("validate", "belief", p)
             self.assertEqual(rc, 2)
             self.assertIn("record 0", out)
@@ -126,8 +161,42 @@ class Validate(unittest.TestCase):
         d = tempfile.mkdtemp(prefix="ck_cli_")
         try:
             p = os.path.join(d, "e.json")
-            open(p, "w").write("")
+            with open(p, "w") as fh:
+                fh.write("")
             self.assertEqual(run_main("validate", "belief", p)[0], 2)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_nan_infinity_and_a_date_with_a_line_break(self):
+        with io.open(example("belief_records.json"), encoding="utf-8") as fh:
+            record = json.load(fh)[0]
+        d = tempfile.mkdtemp(prefix="ck_cli_")
+        try:
+            p = os.path.join(d, "b.json")
+            for number in (float("nan"), float("inf"), float("-inf")):
+                bad = json.dumps(dict(record, confidence=number))
+                for text, where in ((bad, ""), (json.dumps(record) + "\n" + bad, "line 2")):
+                    with self.subTest(text=text[-60:], where=where):
+                        with io.open(p, "w", encoding="utf-8") as fh:
+                            fh.write(text)
+                        rc, out, err = run_main("validate", "belief", p)
+                        self.assertEqual((rc, out), (2, ""))
+                        self.assertIn("cannot read", err)
+                        self.assertIn(where, err)
+            for text, shown in ((json.dumps(record).replace("0.99", "1e999"), "finite"),
+                                (json.dumps(dict(record, entered_at=record["entered_at"] + "\n")), "/entered_at")):
+                with io.open(p, "w", encoding="utf-8") as fh:
+                    fh.write(text)
+                rc, out, _ = run_main("validate", "belief", p)
+                self.assertEqual(rc, 2)
+                self.assertIn(shown, out)
+            with io.open(p, "w", encoding="utf-8") as fh:
+                fh.write('{"system": "s", "adopted": [], "extra": NaN}')
+            for args in (("audit", p), ("declare", p), ("ledger-verify", p)):
+                rc, _, err = run_main(*args)
+                self.assertEqual(rc, 2, args)
+                self.assertIn("cannot read", err, args)
+                self.assertIn("NaN", err, args)
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
@@ -147,6 +216,49 @@ class Ledger(unittest.TestCase):
 
     def test_missing(self):
         self.assertEqual(run_main("ledger-verify", "nope.jsonl")[0], 2)
+
+    def test_expected_head_and_entries(self):
+        with io.open(example("ledger.jsonl"), encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+        hashes = [json.loads(line)["hash"] for line in lines]
+        whole = example("ledger.jsonl")
+        d = tempfile.mkdtemp(prefix="ck_cli_")
+        try:
+            two = os.path.join(d, "two.jsonl")
+            with io.open(two, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(lines[:2]) + "\n")
+            for path, args, rc in ((whole, (), 0), (whole, ("--expect-head", hashes[2]), 0),
+                                   (whole, ("--expect-head", hashes[1]), 0), (whole, ("--expect-entries", "3"), 0),
+                                   (whole, ("--expect-entries", "4"), 2), (whole, ("--expect-head", ""), 2),
+                                   (two, ("--expect-head", hashes[2]), 2), (two, ("--expect-entries", "3"), 2),
+                                   (two, ("--expect-head", hashes[0], "--expect-entries", "3"), 2), (two, (), 0),
+                                   (example("tampered_ledger.jsonl"), ("--expect-head", hashes[0]), 2)):
+                with self.subTest(path=path, args=args):
+                    got, out, _ = run_main("ledger-verify", path, *args)
+                    self.assertEqual(got, rc)
+                    self.assertTrue(out.startswith("broken: " if rc else "ok: "), out)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        self.assertEqual(run_main("ledger-verify", whole)[1],
+                         "ok: 3 entries chain correctly; head %s\n" % hashes[2])
+        self.assertEqual(json.loads(run_main("ledger-verify", whole, "--json")[1])["head"], hashes[2])
+        for value in ("-1", "three"):
+            self.assertEqual(run_cli("ledger-verify", whole, "--expect-entries", value).returncode, 2)
+
+    def test_file_without_entries_fails(self):
+        d = tempfile.mkdtemp(prefix="ck_cli_")
+        try:
+            p = os.path.join(d, "none.jsonl")
+            for text in ("", "\n\n"):
+                with io.open(p, "w", encoding="utf-8") as fh:
+                    fh.write(text)
+                rc, out, _ = run_main("ledger-verify", p)
+                self.assertEqual(rc, 2)
+                self.assertIn("no entries", out)
+                report = json.loads(run_main("ledger-verify", p, "--json")[1])
+                self.assertEqual((report["ok"], report["head"], report["problem"]), (False, None, "no entries"))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
 
     def test_unreadable_path_does_not_crash(self):
         d = tempfile.mkdtemp(prefix="ck_cli_")
@@ -190,7 +302,8 @@ class PromptAndCatalogue(unittest.TestCase):
         try:
             p = os.path.join(d, "c.md")
             self.assertEqual(run_main("catalogue", "--output", p)[0], 0)
-            text = io.open(p, encoding="utf-8").read()
+            with io.open(p, encoding="utf-8") as fh:
+                text = fh.read()
             self.assertEqual(text, catalogue(Compass.load()))
             self.assertTrue(any(ord(c) > 127 for c in text))
         finally:

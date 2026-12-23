@@ -10,7 +10,7 @@ import json
 import os
 from typing import Any, Dict, List, Optional
 
-from .schema import Validator
+from .schema import Validator, refuse_constant
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 COMPASS_PATH = os.path.join(DATA_DIR, "compass.json")
@@ -26,7 +26,7 @@ CLASS_ORDER = {"A": 0, "B": 1, "C": 2, "D": 3}
 
 def _read_json(path: str) -> Any:
     with open(path, encoding="utf-8") as fh:
-        return json.load(fh)
+        return json.load(fh, parse_constant=refuse_constant)
 
 
 class Compass(object):

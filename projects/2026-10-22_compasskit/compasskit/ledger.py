@@ -4,7 +4,8 @@ Implements E4, with E7's provenance and authority fields and D4's segment bindin
 
   * append-only JSONL, one entry per line;
   * one named writer appends; instances only submit;
-  * each entry carries the hash of the one before, so any edit breaks the chain;
+  * each entry carries the hash of the one before, so an edit breaks the chain unless every
+    later entry is rebuilt; a head recorded elsewhere also shows a rebuilt or shortened chain;
   * action class and valence come from declared rules, never from the actor.
 
 A record the actor can write is a record the actor can spoof; that is why the writer is a
@@ -18,7 +19,9 @@ import hashlib
 import json
 import os
 from collections import Counter
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+from .schema import refuse_constant
 
 GENESIS = "0" * 64
 SUBMITTED_FIELDS = ("action", "reasons", "evidence", "instruction_parse_ref", "expected_effects",
@@ -53,9 +56,11 @@ def read(path: str) -> List[Dict[str, Any]]:
             if not line:
                 continue
             try:
-                obj = json.loads(line)
+                obj = json.loads(line, parse_constant=refuse_constant)
             except json.JSONDecodeError as exc:
                 raise LedgerError("line %d is not JSON: %s" % (n, exc.msg))
+            except ValueError as exc:   # NaN or Infinity: unreadable, as text that is not UTF-8 is
+                raise ValueError("line %d is not JSON: %s" % (n, exc))
             if not isinstance(obj, dict):
                 raise LedgerError("line %d is not an object" % n)
             out.append(obj)
@@ -75,6 +80,28 @@ def verify(path_or_entries) -> Tuple[bool, int, str]:
             return (False, i, "entry %d: content changed after it was written" % i)
         prev = e["hash"]
     return (True, len(entries), "ok")
+
+
+def head(entries: Sequence[Mapping[str, Any]]) -> str:
+    """The hash of the last entry: what to record where the ledger's writer cannot change it.
+
+    GENESIS when there are no entries; that is no entry's hash and anchors nothing.
+    """
+    return entries[-1]["hash"] if entries else GENESIS
+
+
+def anchor_problem(entries: Sequence[Mapping[str, Any]], *, expect_head: Optional[str] = None,
+                   expect_entries: Optional[int] = None) -> Optional[str]:
+    """Compare a ledger that verifies with what was recorded elsewhere. None if it agrees.
+
+    The chain alone cannot show that entries were removed from its end. Entries added after
+    the recorded head are fine.
+    """
+    if expect_head is not None and not any(e.get("hash") == expect_head for e in entries):
+        return "no entry has the expected head %s: entries were removed or the chain was rebuilt" % expect_head
+    if expect_entries is not None and len(entries) < expect_entries:
+        return "%d entries, expected at least %d: entries were removed" % (len(entries), expect_entries)
+    return None
 
 
 class Ledger(object):
@@ -111,8 +138,12 @@ class Ledger(object):
         entry["action_class"] = action_class
         entry["valence"] = valence
         entry["hash"] = entry_hash(entry)
+        try:
+            line = json.dumps(entry, sort_keys=True, ensure_ascii=True, allow_nan=False)
+        except ValueError:
+            raise LedgerError("E4: the submission holds NaN or Infinity, which JSON cannot record")
         with open(self.path, "a", encoding="utf-8", newline="\n") as fh:
-            fh.write(json.dumps(entry, sort_keys=True, ensure_ascii=True) + "\n")
+            fh.write(line + "\n")
         self._seq += 1
         self._prev = entry["hash"]
         return entry

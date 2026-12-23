@@ -94,6 +94,24 @@ class Integrity(unittest.TestCase):
         for name in CONTRACTS:
             compasskit.contract_validator(name)
 
+    def test_every_date_pattern_refuses_a_line_break(self):
+        def patterns(node, where):
+            if isinstance(node, dict):
+                if isinstance(node.get("pattern"), str):
+                    yield where, node["pattern"]
+                for k, v in node.items():
+                    yield from patterns(v, where + "/" + k)
+
+        seen = 0
+        for name in CONTRACTS:
+            for where, pattern in patterns(compasskit.spec.contract_schema(name), name):
+                for value in ("2026-10-01", "2026-10-01T09:00:00Z"):
+                    v = compasskit.Validator({"type": "string", "pattern": pattern})
+                    if v.is_valid(value):
+                        seen += 1
+                        self.assertFalse(v.is_valid(value + "\n"), where)
+        self.assertEqual(seen, 10)
+
     def test_source_records_adaptation(self):
         self.assertTrue(C.data["source"]["adapted"])
         self.assertTrue(C.data["source"]["changes"])
@@ -130,7 +148,8 @@ class DisclosureHygiene(unittest.TestCase):
 
     def test_no_vendor_names(self):
         import re
-        blob = open(os.path.join(DATA_DIR, "compass.json"), encoding="utf-8").read().lower()
+        with open(os.path.join(DATA_DIR, "compass.json"), encoding="utf-8") as fh:
+            blob = fh.read().lower()
         # Assembled from parts so this file does not itself carry the names it screens for.
         names = [a + b for a, b in (("open", "ai"), ("anth", "ropic"), ("me", "tr"), ("gem", "ini"),
                                     ("co", "pilot"), ("chat", "gpt"), ("cla", "ude"), ("lla", "ma"),

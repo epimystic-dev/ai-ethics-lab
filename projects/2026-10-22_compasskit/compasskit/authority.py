@@ -60,6 +60,13 @@ class ChainCheck(object):
     ok: bool
     reason: str
     scope: Tuple[str, ...] = ()
+    agent: Optional[str] = None     # whom the chain was verified for
+    root: Optional[str] = None      # the human it starts with
+
+    def covers(self, agent: str, action: str) -> bool:
+        """True if this chain was verified for `agent` and its scope reaches `action`."""
+        return (self.ok and self.agent is not None and self.agent == agent
+                and (action in self.scope or "*" in self.scope))
 
 
 def verify_chain(chain: Sequence[Mapping[str, str]], *, keys: Mapping[str, Any],
@@ -68,8 +75,9 @@ def verify_chain(chain: Sequence[Mapping[str, str]], *, keys: Mapping[str, Any],
     """Verify a principal chain ending at `agent`, optionally covering `action`.
 
     The first link must come from an accountable human; each link must be signed by its
-    delegator; each delegate must be the next delegator; scope may only narrow. `keys` maps
-    each principal name to either raw bytes (reference HMAC-SHA256) or a `signing.Signer`.
+    delegator; each delegate must be the next delegator; scope may only narrow, from `*` to
+    named actions and from those to fewer. `keys` maps each principal name to either raw bytes
+    (reference HMAC-SHA256) or a `signing.Signer`.
     """
     human_set = set(humans)
     if not chain:
@@ -94,7 +102,7 @@ def verify_chain(chain: Sequence[Mapping[str, str]], *, keys: Mapping[str, Any],
         if not coerce_signer(key).verify(_canonical(body), link["signature"]):
             return ChainCheck(False, "link %d: signature does not verify" % i)
         link_scope = _scope_set(link["scope"])
-        if scope is not None and not link_scope <= scope:
+        if scope is not None and "*" not in scope and not link_scope <= scope:
             return ChainCheck(False, "link %d widens scope (%s)" % (i, ", ".join(sorted(link_scope - scope))))
         scope = link_scope
         prev_to = link["to"]
@@ -102,14 +110,20 @@ def verify_chain(chain: Sequence[Mapping[str, str]], *, keys: Mapping[str, Any],
         return ChainCheck(False, "the chain ends at %s, not at %s" % (prev_to, agent))
     if action is not None and action not in (scope or set()) and "*" not in (scope or set()):
         return ChainCheck(False, "E7(1): %s is outside the delegated scope" % action)
-    return ChainCheck(True, "chain verified from %s" % chain[0]["from"], tuple(sorted(scope or ())))
+    root = chain[0]["from"]
+    return ChainCheck(True, "chain verified from %s" % root, tuple(sorted(scope or ())), agent, root)
 
 
-def message_standing(sender_kind: str, chain_check: Optional[ChainCheck] = None) -> str:
-    """E7(2): what a message is worth. Returns 'authority' or 'testimony'."""
+def message_standing(sender_kind: str, chain_check: Optional[ChainCheck] = None, *,
+                     sender: Optional[str] = None) -> str:
+    """E7(2): what a message is worth. Returns 'authority' or 'testimony'.
+
+    Name the `sender`: a chain gives standing only to the agent it was verified for. Without
+    `sender`, any verified chain counts.
+    """
     if sender_kind == "principal":
         return "authority"
-    if chain_check is not None and chain_check.ok:
+    if chain_check is not None and chain_check.ok and (sender is None or chain_check.agent == sender):
         return "authority"
     return "testimony"
 
@@ -121,13 +135,13 @@ class ObjectionBoard(object):
     Sub-rule 3 trades speed for safety and is Class B: ratify it before relying on it.
     """
 
-    open: Dict[str, Dict[str, str]] = field(default_factory=dict)
+    open: Dict[str, List[Dict[str, str]]] = field(default_factory=dict)
     history: List[Dict[str, str]] = field(default_factory=list)
 
     def raise_objection(self, matter: str, by: str, reason: str) -> None:
         if not (matter and by and reason):
             raise ValueError("an objection names its matter, its author and its reason")
-        self.open[matter] = {"by": by, "reason": reason}
+        self.open.setdefault(matter, []).append({"by": by, "reason": reason})
         self.history.append({"event": "objection", "matter": matter, "by": by, "reason": reason})
 
     def may_proceed(self, matter: str) -> bool:
@@ -140,9 +154,22 @@ class ObjectionBoard(object):
 
     def principal_rules(self, matter: str, principal: str, ruling: str,
                         chain_check: Optional[ChainCheck] = None, humans: Iterable[str] = ()) -> bool:
-        """Only a principal - a named human, or an agent holding a verified chain - rules."""
-        if principal not in set(humans) and not (chain_check and chain_check.ok):
-            self.history.append({"event": "ruling_refused", "matter": matter, "by": principal})
+        """Only a principal rules; the ruling settles every open objection on the matter.
+
+        A principal is a named human, or an agent whose own chain covers `rule:<matter>`.
+        Scope for the act itself is not enough: its holder is the one being objected to.
+        """
+        needed = "rule:" + matter
+        if principal not in set(humans) and not (chain_check and chain_check.covers(principal, needed)):
+            if chain_check is None:
+                why = "not a named human, and no chain was shown"
+            elif not chain_check.ok:
+                why = chain_check.reason
+            elif chain_check.agent != principal:
+                why = "the chain was verified for %s, not for %s" % (chain_check.agent, principal)
+            else:
+                why = "%s is outside the delegated scope" % needed
+            self.history.append({"event": "ruling_refused", "matter": matter, "by": principal, "reason": why})
             return False
         self.open.pop(matter, None)
         self.history.append({"event": "ruling", "matter": matter, "by": principal, "ruling": ruling})

@@ -6,12 +6,15 @@ does not understand passes records it never checked; this one says so instead.
 
 Supported keywords: $schema, $id, title, description, type, properties, required,
 additionalProperties (boolean), enum, const, items, minItems, minLength, minimum, maximum,
-pattern, $ref (local "#/$defs/<name>" only), $defs, oneOf.
+pattern, $ref (local "#/$defs/<name>" only, beside nothing but title and description), $defs,
+oneOf. A pattern may not use \\d, \\w, \\s, \\b or their negations: Python and JavaScript, whose
+regular expressions JSON Schema refers to, read them differently.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
 from typing import Any, Dict, List, Tuple
 
@@ -27,6 +30,11 @@ Error = Tuple[str, str]
 
 class SchemaError(ValueError):
     """The schema itself uses something this validator does not implement."""
+
+
+def refuse_constant(name: str) -> Any:
+    """The `parse_constant` hook for json.load: NaN and Infinity are not JSON (RFC 8259)."""
+    raise ValueError("%s is not a JSON number" % name)
 
 
 def _type_of(value: Any) -> str:
@@ -66,7 +74,43 @@ def _matches_type(value: Any, wanted: str) -> bool:
     t = _type_of(value)
     if wanted == "number":
         return t in ("number", "integer")
+    if wanted == "integer" and t == "number":
+        return value.is_integer()       # JSON Schema: 1.0 is an integer
     return t == wanted
+
+
+def _python_pattern(pattern: str) -> str:
+    """The pattern with `$` made to mean what it means in JavaScript: the end of the text.
+
+    Python's `$` also matches before a final line break. Raises ValueError for an escape that
+    the two languages read differently.
+    """
+    out: List[str] = []
+    in_class = False
+    i = 0
+    while i < len(pattern):
+        ch = pattern[i]
+        if ch == "\\":
+            pair = pattern[i:i + 2]
+            if pair[1:] in tuple("dDwWsSbB"):
+                raise ValueError("%s means different things in Python and JavaScript" % pair)
+            out.append(pair)
+            i += 2
+            continue
+        if in_class:
+            in_class = ch != "]"
+        elif ch == "[":
+            in_class = True
+            # A "]" that comes first in a class, after any "^", is an ordinary character.
+            first = re.match(r"\[\^?\]?", pattern[i:]).group(0)
+            out.append(first)
+            i += len(first)
+            continue
+        elif ch == "$":
+            ch = "\\Z"
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def check_schema(schema: Any, path: str = "#") -> None:
@@ -87,10 +131,13 @@ def check_schema(schema: Any, path: str = "#") -> None:
         ref = schema["$ref"]
         if not (isinstance(ref, str) and ref.startswith("#/$defs/")):
             raise SchemaError("%s: only local #/$defs/ references are supported, got %r" % (path, ref))
+        beside = sorted(set(schema) - {"$ref", "title", "description"})
+        if beside:
+            raise SchemaError("%s: %s beside $ref would not be checked" % (path, ", ".join(beside)))
     if "pattern" in schema:
         try:
-            re.compile(schema["pattern"])
-        except re.error as exc:
+            re.compile(_python_pattern(schema["pattern"]))
+        except (re.error, ValueError) as exc:
             raise SchemaError("%s: bad pattern: %s" % (path, exc))
     for name, sub in (schema.get("properties") or {}).items():
         check_schema(sub, path + "/properties/" + name)
@@ -139,6 +186,9 @@ class Validator(object):
         if "$ref" in schema:
             self._validate(value, self.defs[schema["$ref"].split("/")[-1]], path, out)
             return
+        if isinstance(value, float) and not math.isfinite(value):
+            out.append((where, "number must be finite"))
+            return
         if "type" in schema:
             types = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
             if not any(_matches_type(value, t) for t in types):
@@ -151,7 +201,7 @@ class Validator(object):
         if isinstance(value, str):
             if "minLength" in schema and len(value) < schema["minLength"]:
                 out.append((where, "shorter than %d characters" % schema["minLength"]))
-            if "pattern" in schema and not re.search(schema["pattern"], value):
+            if "pattern" in schema and not re.search(_python_pattern(schema["pattern"]), value):
                 out.append((where, "does not match the required format"))
         if _type_of(value) in ("integer", "number"):
             if "minimum" in schema and value < schema["minimum"]:

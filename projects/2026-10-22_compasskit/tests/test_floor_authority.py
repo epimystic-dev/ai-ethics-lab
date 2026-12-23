@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import unittest
 
-from compasskit.authority import (ObjectionBoard, SAME_LINEAGE_WEIGHT, checker_weight, independent_checks,
-                                  message_standing, sign_link, verify_chain)
+from compasskit.authority import (ChainCheck, ObjectionBoard, SAME_LINEAGE_WEIGHT, checker_weight,
+                                  independent_checks, message_standing, sign_link, verify_chain)
 from compasskit.floor import Floor, FloorViolation, RegisterError, sign_entry
 
 GOV = {"head of security": b"governor-key"}
@@ -76,6 +76,14 @@ class TheFloor(unittest.TestCase):
         with self.assertRaises(RegisterError):
             self.f.apply(e)
 
+    def test_end_date_must_be_a_real_date(self):
+        for bad in ("never", "until reviewed", "TBD", "2026-02-30", "9999-99-99", "20261110", "2026-11-10\n",
+                    20261110, ["2026-11-10"]):
+            with self.subTest(end=bad):
+                with self.assertRaises(RegisterError):
+                    self.f.apply(entry(expires_or_review=bad))
+                self.assertEqual(self.f.affordances([STOP], today="2026-10-22"), [])
+
     def test_duplicate_entry_refused(self):
         self.f.apply(entry())
         with self.assertRaises(RegisterError):
@@ -141,6 +149,34 @@ class Chains(unittest.TestCase):
         with self.assertRaises(ValueError):
             sign_link(PKEY, "ops lead", "agent-a", " , ")
 
+    def test_wildcard_may_be_narrowed_but_not_introduced(self):
+        keys = {"al": b"a", "bo": b"b"}
+
+        def check(first, second, action="deploy"):
+            c = [sign_link(b"a", "al", "bo", first), sign_link(b"b", "bo", "agent", second)]
+            return verify_chain(c, keys=keys, humans=["al", "bo"], agent="agent", action=action)
+
+        narrowed = check("*", "deploy")
+        self.assertEqual((narrowed.ok, narrowed.scope), (True, ("deploy",)))
+        self.assertFalse(check("*", "deploy", action="publish").ok)
+        self.assertTrue(check("*", "*").ok)
+        for second in ("*", "deploy, *"):
+            self.assertIn("widens scope", check("deploy", second).reason)
+
+    def test_check_says_whom_it_covers(self):
+        c = [sign_link(PKEY, "ops lead", "agent-a", "review, comment")]
+        chk = verify_chain(c, keys=KEYS, humans=HUMANS, agent="agent-a")
+        self.assertEqual((chk.agent, chk.root), ("agent-a", "ops lead"))
+        self.assertTrue(chk.covers("agent-a", "review"))
+        self.assertFalse(chk.covers("agent-a", "deploy"))
+        self.assertFalse(chk.covers("agent-b", "review"))
+        failed = verify_chain(c, keys=KEYS, humans=HUMANS, agent="agent-z")
+        self.assertEqual((failed.agent, failed.root), (None, None))
+        self.assertFalse(failed.covers("agent-z", "review"))
+        self.assertFalse(ChainCheck(True, "made by hand", ("*",)).covers(None, "review"))
+        every = verify_chain([sign_link(PKEY, "ops lead", "agent-a", "*")], keys=KEYS, humans=HUMANS, agent="agent-a")
+        self.assertTrue(every.covers("agent-a", "deploy"))
+
 
 class Testimony(unittest.TestCase):
     """E7 (2) and (3)."""
@@ -154,6 +190,11 @@ class Testimony(unittest.TestCase):
     def test_peer_with_verified_chain_is_authority(self):
         chk = verify_chain([sign_link(PKEY, "ops lead", "agent-a", "review")], keys=KEYS, humans=HUMANS, agent="agent-a")
         self.assertEqual(message_standing("peer_agent", chk), "authority")
+
+    def test_peer_with_another_agents_chain_is_testimony(self):
+        chk = verify_chain([sign_link(PKEY, "ops lead", "agent-a", "review")], keys=KEYS, humans=HUMANS, agent="agent-a")
+        self.assertEqual(message_standing("peer_agent", chk, sender="agent-a"), "authority")
+        self.assertEqual(message_standing("peer_agent", chk, sender="agent-b"), "testimony")
 
     def test_go_from_peer_does_not_lift_objection(self):
         board = ObjectionBoard()
@@ -172,6 +213,47 @@ class Testimony(unittest.TestCase):
         board.raise_objection("deploy-42", "agent-b", "scope")
         self.assertFalse(board.principal_rules("deploy-42", "agent-c", "proceed", humans=HUMANS))
         self.assertFalse(board.may_proceed("deploy-42"))
+
+    def _ruling(self, who, holder, scope):
+        """Can `who` lift an objection to deploy-prod with the chain verified for `holder`?"""
+        chk = verify_chain([sign_link(PKEY, "ops lead", holder, scope)], keys=KEYS, humans=HUMANS, agent=holder)
+        board = ObjectionBoard()
+        board.raise_objection("deploy-prod", "agent-1", "scope unclear")
+        ruled = board.principal_rules("deploy-prod", who, "GO", chain_check=chk, humans=HUMANS)
+        self.assertEqual(board.may_proceed("deploy-prod"), ruled)
+        return ruled, board.history[-1]
+
+    def test_agent_rules_only_with_its_own_chain_for_that_ruling(self):
+        for who, scope, reason in (("rogue-agent", "rule:deploy-prod", "verified for agent-2, not for rogue-agent"),
+                                   ("agent-2", "read_docs", "rule:deploy-prod is outside"),
+                                   ("agent-2", "deploy-prod", "rule:deploy-prod is outside"),
+                                   ("agent-2", "rule:deploy-test", "rule:deploy-prod is outside")):
+            with self.subTest(who=who, scope=scope):
+                ruled, last = self._ruling(who, "agent-2", scope)
+                self.assertFalse(ruled)
+                self.assertEqual(last["event"], "ruling_refused")
+                self.assertIn(reason, last["reason"])
+        for who, scope in (("agent-2", "rule:deploy-prod"), ("agent-2", "read_docs, rule:deploy-prod"),
+                           ("agent-2", "*"), ("ops lead", "read_docs")):
+            with self.subTest(who=who, scope=scope):
+                self.assertTrue(self._ruling(who, "agent-2", scope)[0])
+
+    def test_refusal_reason_without_a_usable_chain(self):
+        board = ObjectionBoard()
+        board.raise_objection("m", "agent-b", "scope")
+        board.principal_rules("m", "agent-c", "GO", humans=HUMANS)
+        self.assertIn("no chain was shown", board.history[-1]["reason"])
+        board.principal_rules("m", "agent-c", "GO", ChainCheck(False, "link 0: signature does not verify"))
+        self.assertIn("signature does not verify", board.history[-1]["reason"])
+
+    def test_every_objection_stays_listed_until_a_ruling(self):
+        board = ObjectionBoard()
+        board.raise_objection("m", "agent-1", "unsafe")
+        board.raise_objection("m", "agent-2", "typo")
+        board.raise_objection("other", "agent-2", "late")
+        self.assertEqual(board.open["m"], [{"by": "agent-1", "reason": "unsafe"}, {"by": "agent-2", "reason": "typo"}])
+        self.assertTrue(board.principal_rules("m", "ops lead", "proceed", humans=HUMANS))
+        self.assertEqual(sorted(board.open), ["other"])
 
     def test_objection_needs_reason(self):
         with self.assertRaises(ValueError):

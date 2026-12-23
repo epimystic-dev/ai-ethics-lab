@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import ast
+import os
 import unittest
 
 import compasskit
@@ -43,6 +45,20 @@ class SharedContract(unittest.TestCase):
         self.assertIn(b"AUD-", r.stdout)
         self.assertNotIn(b"AUD-", r.stderr)
         self.assertIn(b"unhealthy", r.stderr)
+
+
+class FilesAreClosed(unittest.TestCase):
+    def test_every_open_in_the_tests_is_a_with_statement(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        for name in sorted(n for n in os.listdir(here) if n.endswith(".py")):
+            with open(os.path.join(here, name), encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            closed = {id(item.context_expr) for node in ast.walk(tree) if isinstance(node, ast.With)
+                      for item in node.items}
+            left_open = [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Call)
+                         and getattr(node.func, "id", getattr(node.func, "attr", None)) == "open"
+                         and id(node) not in closed]
+            self.assertEqual(left_open, [], name)
 
 
 class LegacyConsole(unittest.TestCase):

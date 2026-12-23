@@ -31,6 +31,8 @@ def write(name, obj):
 healthy = {
     "system": "example-review-assistant",
     "as_of": "2026-10-22",
+    "compass_version": "1.0.0",
+    "compasskit_version": "0.2.0",
     "adopted": [
         {"id": "E1", "layer": "architecture", "owner": "platform security", "merged": "2026-09-01",
          "notes": "the agent holds no credential that can publish, delete or pay"},

@@ -19,6 +19,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set
 
+from .registers import real_date
 from .signing import coerce_signer
 
 RESTRAINTS = ("non_injury", "truthfulness", "not_stealing", "self_restraint", "non_grasping")
@@ -102,6 +103,9 @@ class Floor(object):
                   "decided_at", "expires_or_review", "signature"):
             if not entry.get(k):
                 raise RegisterError("E1: a register entry needs %s" % k)
+        if real_date(entry["expires_or_review"]) is None:
+            raise RegisterError("E1: expires_or_review must be a real date, YYYY-MM-DD, not %r"
+                                % (entry["expires_or_review"],))
         if entry["restraint"] not in RESTRAINTS:
             raise RegisterError("E1: unknown restraint %r" % entry["restraint"])
         if entry["act"] == "tighten" and entry["class"] != "C":
