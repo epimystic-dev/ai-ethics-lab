@@ -24,6 +24,7 @@ Read first: the ingest protocol in compass/compass.json (key "ingest_protocol").
 ## Code
 
 - [projects/2026-10-22_compasskit/](projects/2026-10-22_compasskit/): reference implementation and CLI (standard-library Python)
+- [projects/2026-12-23_plainask/](projects/2026-12-23_plainask/): linter for messages that ask people to do something and for assistant scripts (standard-library Python)
 
 ## Docs
 

@@ -1,0 +1,7 @@
+{
+  "speaker": "Riverside Gym",
+  "cost": ["EUR 29 a month", "29 EUR a month"],
+  "ends": "31 January",
+  "say_no": "reply STOP",
+  "max_messages": 3
+}

@@ -1,0 +1,22 @@
+{
+  "series": true,
+  "record": {
+    "speaker": "Hill Street Clinic",
+    "asks_for": "book a check-up",
+    "cost": "free of charge",
+    "say_no": ["reply NO", "text NO"],
+    "max_messages": 2,
+    "audience": "general"
+  },
+  "messages": [
+    {
+      "id": "first",
+      "text": "Hill Street Clinic: you can book a check-up, free of charge. Call 020 7946 0133 or reply NO and we will not ask again."
+    },
+    {
+      "id": "second",
+      "text": "Hill Street Clinic: this is our last message about the check-up. Book by 28 February if you want one.",
+      "choices": ["Book", "No thanks"]
+    }
+  ]
+}

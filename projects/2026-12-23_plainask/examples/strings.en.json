@@ -1,0 +1,20 @@
+{
+  "review": {
+    "title": "Enjoying the app?",
+    "yes": "Rate it now",
+    "no": "Not now"
+  },
+  "offer": {
+    "title": "Save 20% on your first year",
+    "body": "Terms apply.",
+    "accept": "Get the discount",
+    "refuse": "No, I don't want to save money"
+  },
+  "saleBannerTitle": "Hurry, limited time offer!",
+  "saleBannerEnds": "Ends on {endDate}",
+  "cookies": {
+    "text": "We use cookies to count visits.",
+    "accept": "Accept",
+    "reject": "Reject"
+  }
+}

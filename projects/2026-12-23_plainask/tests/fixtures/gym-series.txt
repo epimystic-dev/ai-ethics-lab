@@ -1,0 +1,66 @@
+plainask 0.1.0: 4 messages in 4 files, read as one series
+
+HIGH
+  ASK-003  examples/gym-series/3-last-chance.md:6
+      "No thanks, I like paying full price"
+      The way to say no makes the reader run themselves down.
+      hint: Offer a plain refusal, such as No or No thanks.
+  ASK-004  examples/gym-series/record.json#record
+      "EUR 29 a month"
+      The record states what it costs, and no message shows it.
+      hint: Put it in a message, in the words of the record, or correct the record if it is wrong.
+  ASK-004  examples/gym-series/record.json#record
+      "31 January"
+      The record states when it ends, and no message shows it.
+      hint: Put it in a message, in the words of the record, or correct the record if it is wrong.
+  ASK-004  examples/gym-series/record.json#record
+      "reply STOP"
+      The record states how to say no, and no message shows it.
+      hint: Put it in a message, in the words of the record, or correct the record if it is wrong.
+  ASK-006  examples/gym-series/record.json#record
+      The series has 4 messages; its own record allows 3.
+      hint: Send fewer messages, or change the promise openly.
+
+MEDIUM
+  ASK-007  examples/gym-series/2-reminder.md:4
+      "going fast"
+      Says it is running out, and gives no number and no reason.
+      hint: State how many are left and why, or remove the line.
+  ASK-007  examples/gym-series/3-last-chance.md:1
+      "Last chance"
+      Tells the reader to hurry, and gives no end and no reason.
+      hint: State the real end and why there is one, or remove the line.
+  ASK-007  examples/gym-series/4-still-open.md:3
+      "Act now"
+      Tells the reader to hurry, and gives no end and no reason.
+      hint: State the real end and why there is one, or remove the line.
+  ASK-008  examples/gym-series/2-reminder.md:3
+      "Studies show"
+      Leans on evidence, and does not say whose it is or where to find it.
+      hint: Name the source next to the claim, or remove the claim.
+  ASK-009  examples/gym-series/1-hello.md:5
+      "free for 14 days"
+      Offers something free for a time, and does not say what follows.
+      hint: Say what it costs afterwards, when that starts and how to stop it.
+  ASK-013  examples/gym-series/3-last-chance.md:1
+      "Last chance"
+      Calls itself the last, and 1 later message of the series presses again.
+      hint: Say last only in the last message.
+
+The messages: what the series repeats, and what it shows
+  deadline wording   2 of 4 messages  "act now", "hurry", "last chance", "offer ends soon"
+  scarcity wording   1 of 4 messages  "going fast"
+  loss wording       2 of 4 messages  "don't be left behind", "don't miss out"
+  crowd wording      1 of 4 messages  "join 2,000 members"
+  guilt wording      0 of 4 messages
+  what it costs      0 of 4 messages
+  when it ends       0 of 4 messages
+  where to check     4 of 4 messages
+  how to say no      1 of 4 messages
+
+Set aside
+  examples/gym-series/record.json: read as the record, not as a message
+
+5 INFO findings not shown (use --include-info)
+verdict: unhealthy
+A clean report means that none of these patterns was found. It does not mean that a message is honest.

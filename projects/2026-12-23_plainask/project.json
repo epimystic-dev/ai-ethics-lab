@@ -1,0 +1,13 @@
+{
+  "name": "plainask",
+  "slug": "2026-12-23_plainask",
+  "kind": "linter",
+  "one_liner": "Lints messages that ask people to do something, and the scripts that tell an assistant what to say: 15 rules on what the reader is not shown.",
+  "problem": "A mail that says hurry and gives no end, a button that says not now where a no belongs, a prompt that orders an assistant to hide a fee: each can be seen in the file before anyone receives it, and often nobody looks. plainask reads text, Markdown, HTML and JSON string files, shows where the words push or withhold without giving what the reader needs to check or to refuse, and compares a whole series with an optional record of what the sender knows. It does not detect manipulation, and a clean report does not call a message honest.",
+  "language": "python",
+  "test_cmd": "python -m unittest discover -s tests",
+  "build_cmd": "python -m pip install -e .",
+  "deps": [],
+  "license": "Apache-2.0",
+  "clean_room": "The word lists, the rules and the reader were written from scratch. The questions behind the rules come from published books that DERIVATION.md names, used with the author's permission; none of their text is in the code, the README or the rule texts. The public sources named by the rules are laws, codes and one government report. No third-party linter, detector or data set was copied."
+}
