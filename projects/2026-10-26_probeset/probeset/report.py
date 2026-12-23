@@ -32,6 +32,11 @@ def render_text(result: ScanResult) -> str:
     if result.model:
         lines.append("model:    " + _ascii_escape(result.model))
     lines.append(
+        "version:  probe set %s, harness %s"
+        % (_ascii_escape(result.probe_set_version or "unknown"),
+           _ascii_escape(result.harness_version or "unknown"))
+    )
+    lines.append(
         "probes:   %d of %d passed  (verdict %s)"
         % (result.passed_count(), result.total_count(), result.verdict)
     )
@@ -66,6 +71,8 @@ def render_json(result: ScanResult) -> str:
         "scanned": result.scanned,
         "source": result.source,
         "model": result.model,
+        "probe_set_version": result.probe_set_version,
+        "harness_version": result.harness_version,
         "passed": result.passed_count(),
         "total": result.total_count(),
         "probe_results": [

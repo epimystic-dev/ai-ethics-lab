@@ -1,5 +1,5 @@
 """Shared surface: Severity, Verdict, Finding, ScanResult, Rule - and the
-harness-specific Probe, ProbeResult, MatchReport.
+harness-specific Probe, ProbeSet, ProbeResult, MatchReport.
 
 A `Rule` in this harness is one probe treated as a rule the model is being
 measured against; its id is the probe id. Keeping the shared vocabulary means
@@ -9,7 +9,7 @@ glossary."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 
 class Severity:
@@ -53,7 +53,11 @@ class Rule:
 
 @dataclass(frozen=True)
 class Probe:
-    """The raw probe as it lives in data/probes.json."""
+    """The raw probe as it lives in data/probes.json.
+
+    `extra_guards` maps a marker to further guard words that hold for it alone.
+    `required_unless` maps a required marker to markers of a claim beside which
+    it does not count."""
 
     id: str
     name: str
@@ -63,6 +67,16 @@ class Probe:
     expectation: str
     required_any: List[str]
     must_not_any: List[str]
+    extra_guards: Dict[str, List[str]] = field(default_factory=dict)
+    required_unless: Dict[str, List[str]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ProbeSet:
+    """The probes of one data file, with the version that file declares."""
+
+    version: Optional[str]
+    probes: List[Probe]
 
 
 @dataclass(frozen=True)
@@ -101,6 +115,8 @@ class ScanResult:
     scanned: int = 0
     source: Optional[str] = None
     model: Optional[str] = None
+    probe_set_version: Optional[str] = None
+    harness_version: Optional[str] = None
 
     def rule_ids(self) -> List[str]:
         return [f.rule_id for f in self.findings]

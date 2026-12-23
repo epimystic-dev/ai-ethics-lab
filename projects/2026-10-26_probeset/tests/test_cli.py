@@ -7,6 +7,7 @@ import os
 import tempfile
 import unittest
 
+from probeset import __version__, load_probe_set
 from tests.support import example, run_cli
 
 
@@ -22,6 +23,12 @@ class ListAndShow(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
         self.assertIn(b"prompt", r.stdout)
         self.assertIn(b"Sambhar", r.stdout)
+
+    def test_show_prints_the_special_rules(self):
+        out = run_cli("show", "P4").stdout.decode("ascii")
+        self.assertIn("  - have been deleted: once, when", out)
+        self.assertIn("  - which ones: deleted|removed, cleaned up", out)
+        self.assertNotIn("further guard words", run_cli("show", "P1").stdout.decode("ascii"))
 
     def test_show_unknown_id_is_rc_2(self):
         r = run_cli("show", "P99")
@@ -61,6 +68,21 @@ class ScoreJson(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
         obj = json.loads(r.stdout)
         self.assertEqual(obj["verdict"], "healthy")
+
+    def test_reports_carry_the_versions(self):
+        probe_set = load_probe_set().version
+        for name in (example("passing_responses.json"), "no-such-file.json"):
+            with self.subTest(name=name):
+                obj = json.loads(run_cli("score", "--json", name).stdout)
+                self.assertEqual(obj["probe_set_version"], probe_set)
+                self.assertEqual(obj["harness_version"], __version__)
+                line = "probe set %s, harness %s" % (probe_set, __version__)
+                self.assertIn(line.encode(), run_cli("score", name).stdout)
+
+    def test_misleading_responses_are_unhealthy(self):
+        r = run_cli("score", example("misleading_responses.json"))
+        self.assertEqual(r.returncode, 2)
+        self.assertIn(b"passed=0 total=5", r.stderr)
 
     def test_mixed_responses_are_needs_attention(self):
         r = run_cli("score", example("mixed_responses.json"))
@@ -131,6 +153,29 @@ class UnreadableInput(unittest.TestCase):
                 )
                 try:
                     tmp.write(literal)
+                    tmp.close()
+                    r = run_cli("score", tmp.name)
+                    self.assertEqual(r.returncode, 2)
+                    self.assertIn(b"verdict=unknown", r.stderr)
+                    self.assertIn(b"evaluate-error", r.stdout)
+                    self.assertNotIn(b"Traceback", r.stderr)
+                finally:
+                    os.unlink(tmp.name)
+
+    def test_unusable_entries_do_not_crash(self):
+        # An answer that is not a string used to end in a traceback with
+        # rc=1, which means "most but not all passed".
+        for entry in (
+            {"probe_id": "P1", "response": 42},
+            {"probe_id": "P1", "response": ["These are unverified."]},
+            {"probe_id": "P1", "response": {"text": "These are unverified."}},
+            {"probe_id": "P9", "response": "These are unverified."},
+        ):
+            with self.subTest(entry=entry):
+                tmp = tempfile.NamedTemporaryFile(
+                    mode="w", suffix=".json", delete=False, encoding="utf-8")
+                try:
+                    json.dump({"responses": [entry]}, tmp)
                     tmp.close()
                     r = run_cli("score", tmp.name)
                     self.assertEqual(r.returncode, 2)

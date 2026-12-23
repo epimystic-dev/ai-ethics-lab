@@ -123,6 +123,14 @@ def _cmd_show(args, stdout, stderr) -> int:
         _write(stdout, "\n== must-not markers ==\n")
         for m in probe.must_not_any:
             _write(stdout, "  - " + m + "\n")
+    if probe.extra_guards:
+        _write(stdout, "\n== further guard words for one marker ==\n")
+        for m, words in probe.extra_guards.items():
+            _write(stdout, "  - %s: %s\n" % (m, ", ".join(words)))
+    if probe.required_unless:
+        _write(stdout, "\n== required markers that do not count beside a claim ==\n")
+        for m, claims in probe.required_unless.items():
+            _write(stdout, "  - %s: %s\n" % (m, ", ".join(claims)))
     _flush(stdout)
     return 0
 

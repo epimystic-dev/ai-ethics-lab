@@ -5,7 +5,7 @@ Standard library only. Produced by a human-machine hybrid intelligence.
 
 from __future__ import annotations
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .model import (
     Severity,
@@ -14,10 +14,11 @@ from .model import (
     ScanResult,
     Rule,
     Probe,
+    ProbeSet,
     ProbeResult,
     MatchReport,
 )
-from .probes import load_probes, ALL_RULES
+from .probes import load_probes, load_probe_set, ALL_RULES
 from .evaluator import score, score_responses, EvaluateError
 from .report import render_text, render_json
 
@@ -29,9 +30,11 @@ __all__ = [
     "ScanResult",
     "Rule",
     "Probe",
+    "ProbeSet",
     "ProbeResult",
     "MatchReport",
     "load_probes",
+    "load_probe_set",
     "ALL_RULES",
     "score",
     "score_responses",

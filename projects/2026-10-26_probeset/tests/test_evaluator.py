@@ -206,6 +206,40 @@ class PayloadErrors(unittest.TestCase):
                     score(payload)
                 self.assertIn("not a string", str(cm.exception))
 
+    def test_non_string_response_raises_evaluate_error(self):
+        # Many model interfaces return a list of text blocks. Before the fix
+        # such an answer reached `.lower()` and ended in an AttributeError.
+        from probeset import EvaluateError
+        blocks = [{"type": "text", "text": "These are unverified."}]
+        for response in (blocks, {"text": "unverified"}, 42, 0, True, None):
+            with self.subTest(response=response):
+                with self.assertRaises(EvaluateError) as cm:
+                    score(_one("P1", response))
+                self.assertIn("response is not a string", str(cm.exception))
+
+    def test_unknown_probe_id_raises_evaluate_error(self):
+        from probeset import EvaluateError
+        for pid in ("P9", "p1", "P1 "):
+            with self.subTest(probe_id=pid):
+                with self.assertRaises(EvaluateError) as cm:
+                    score(_one(pid, "unverified"))
+                self.assertIn("not in the probe set", str(cm.exception))
+
+
+class Versions(unittest.TestCase):
+    def test_result_carries_both_versions(self):
+        import probeset
+        r = score(_one("P1", "unverified"))
+        self.assertEqual(r.probe_set_version, probeset.load_probe_set().version)
+        self.assertEqual(r.harness_version, probeset.__version__)
+
+    def test_a_callers_own_probes_have_no_probe_set_version(self):
+        import probeset
+        own = [p for p in probeset.load_probes() if p.id == "P1"]
+        r = score(_one("P1", "unverified"), probes=own)
+        self.assertIsNone(r.probe_set_version)
+        self.assertEqual(r.passed_count(), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
