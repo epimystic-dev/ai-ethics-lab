@@ -52,6 +52,20 @@ class StrictMode(unittest.TestCase):
         r = run_cli("lint", "--strict", example("needs_attention_corpus.json"))
         self.assertEqual(r.returncode, 2)
 
+    def test_summary_gives_the_reason_only_when_strict_decides(self):
+        reason = b"(exit code 2: --strict blocks on any finding)"
+        cases = (
+            ("needs_attention_corpus.json", ["--strict"], True),
+            ("needs_attention_corpus.json", [], False),
+            ("clean_corpus.json", ["--strict"], False),
+            ("broken_corpus.json", ["--strict"], False),
+            ("no-such-file.json", ["--strict"], False),
+        )
+        for name, flags, expected in cases:
+            with self.subTest(name=name, flags=flags):
+                r = run_cli("lint", *(flags + [example(name)]))
+                self.assertEqual(reason in r.stderr, expected, r.stderr)
+
 
 class UnreadableInput(unittest.TestCase):
     def test_missing_file_is_unknown(self):

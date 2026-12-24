@@ -47,12 +47,20 @@ Exit codes:
 | code | meaning                                                   |
 |------|-----------------------------------------------------------|
 | 0    | healthy (no findings, or INFO only without `--strict`)    |
-| 1    | needs-attention (MEDIUM findings only)                    |
-| 2    | unhealthy (any HIGH finding) OR unreadable input (unknown) OR a usage error OR an internal error |
+| 1    | needs-attention (MEDIUM findings, no HIGH) without `--strict` |
+| 2    | unhealthy (any HIGH finding) OR any finding with `--strict` OR unreadable input (unknown) OR a usage error OR an internal error |
 
 JSON nested deeper than 256 levels counts as unreadable input. In the text report,
 every character of the manifest outside printable ASCII is shown as `<U+XXXX>`, line
-breaks and tabs included.
+breaks and tabs included. The report on a file that could not be read or judged ends
+with `(not checked, verdict unknown)`, never with `(no findings)`.
+
+`--strict` changes the exit code, not the verdict. The summary line on stderr then
+gives the reason, here for the example manifest below:
+
+```
+corpuslint: verdict=healthy scanned=1 high=0 medium=0 info=1 (exit code 2: --strict blocks on any finding)
+```
 
 Flags:
 
@@ -141,6 +149,7 @@ that needs renaming gets a new id.
 | CORP-015   | MEDIUM   | lineage-malformed      | `downstream_of` is neither a document id nor a non-empty list of document ids              |
 | CORP-016   | INFO     | testifier-repeats      | one testifier name appears on more than one `testimony` document                           |
 | CORP-017   | MEDIUM   | machine-name-hint      | the class is known and is not `machine_generated`, CORP-007 does not fire, and the testifier name or origin suggests a generator (conditions below) |
+| CORP-018   | MEDIUM   | id-repeats             | two or more documents have the same `id`                                                   |
 
 Each rule's description is in `python -m corpuslint rules`.
 
@@ -196,10 +205,22 @@ Specific limits worth stating:
 - **Independence is judged by name.** Two names for one publisher count as two
   testifiers, and an id in `corroborated_by` that is not in the manifest is
   ignored.
+- **Ids are compared as text, exactly.** `doc-1` and `Doc-1` are two ids; the number
+  `1` and the string `"1"` are one. A document without an `id` gives no finding.
+  CORP-009 and CORP-010 take a repeated id to mean the last document that has it.
 - **The linter does not call the network.** Origin URL checks are purely
   structural.
 
 ## Changes
+
+**0.2.2**
+
+- New CORP-018 (MEDIUM): two or more documents have the same `id`. A manifest that was
+  healthy can therefore become needs-attention.
+- The text report ends with `(not checked, verdict unknown)` for a file that could not be
+  read or judged. Before, it said `(no findings)`, as for a clean file.
+- When only `--strict` makes the exit code 2, the summary line on stderr says so at its end.
+  This changes no verdict and no exit code.
 
 **0.2.1**
 

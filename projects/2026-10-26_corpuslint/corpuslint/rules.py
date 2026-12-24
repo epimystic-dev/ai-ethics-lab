@@ -11,6 +11,7 @@ Rule ids are grouped by what they check:
   CORP-009, 015  recursive synthetic chains and lineage shape
   CORP-011       origin shape
   CORP-012..013  corpus-level signals  (shape, class coverage)
+  CORP-018       document ids that repeat
 """
 
 from __future__ import annotations
@@ -532,6 +533,30 @@ def _check_class_coverage(m: Manifest) -> Iterable[Finding]:
         )
 
 
+# --- CORP-018  one id on several documents ----------------------------------
+
+def _check_id_repeats(m: Manifest) -> Iterable[Finding]:
+    """downstream_of and corroborated_by name documents by id, so an id on two
+    documents leaves open which one is meant. A document without an id is not
+    counted; ids are compared as text, as the references are."""
+    places: dict = {}
+    for i, doc in enumerate(m.documents):
+        given = doc.raw.get("id")
+        if given is not None and given != "":
+            places.setdefault(str(given), []).append(i)
+    for doc_id, indexes in places.items():
+        if len(indexes) > 1:
+            yield Finding(
+                rule_id="CORP-018",
+                severity=Severity.MEDIUM,
+                message=f"{len(indexes)} documents have this id",
+                where=doc_id,
+                hint=_hint("give each document its own id; downstream_of and "
+                           "corroborated_by refer to documents by id"),
+                detail={"indexes": indexes},
+            )
+
+
 # ---------------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------------
@@ -655,6 +680,13 @@ ALL_RULES: List[Rule] = [
         name="machine-name-hint",
         description="A document's source name or origin suggests a generator, but its class says otherwise.",
         check=_check_machine_name,
+    ),
+    Rule(
+        id="CORP-018",
+        severity=Severity.MEDIUM,
+        name="id-repeats",
+        description="Two or more documents have the same id, so a reference to it is ambiguous.",
+        check=_check_id_repeats,
     ),
 ]
 

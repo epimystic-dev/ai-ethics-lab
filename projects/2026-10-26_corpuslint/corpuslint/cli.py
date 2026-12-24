@@ -8,7 +8,7 @@ Contract (shared across every linter in ai-ethics-lab):
   <unknown rule id>    rc 2, for --disable
   <unreadable input>   rc 2, verdict=unknown on stderr
   clean input          rc 0, verdict=healthy
-  INFO only            rc 0 (unless --strict), verdict=healthy with INFO lines
+  INFO only            rc 0 (or 2 under --strict), verdict=healthy with INFO lines
   MEDIUM finding       rc 1 (or 2 under --strict)
   HIGH finding         rc 2
   internal error       rc 2, one line on stderr
@@ -132,7 +132,7 @@ def _cmd_lint(args, stdout, stderr) -> int:
             if not first:
                 _write(stdout, "\n")
             _write(stdout, render_text(result))
-        _write(stderr, render_summary(result))
+        _write(stderr, render_summary(result, strict=args.strict))
         first = False
         rc = _result_rc(result, strict=args.strict)
         if rc > exit_code:

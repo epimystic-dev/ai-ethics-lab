@@ -11,7 +11,7 @@ import json
 from typing import Iterable, Tuple
 
 from . import __version__
-from .model import Finding, ScanResult, Severity
+from .model import Finding, ScanResult, Severity, Verdict
 
 
 # ---------------------------------------------------------------------------
@@ -76,14 +76,18 @@ def render_text(result: ScanResult) -> str:
             if f.hint:
                 lines.append("     hint: " + _ascii_escape(f.hint))
         lines.append("")
-    if not result.findings:
+    if result.verdict == Verdict.UNKNOWN:
+        lines.append("(not checked, verdict unknown)")
+        lines.append("")
+    elif not result.findings:
         lines.append("(no findings)")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render_summary(result: ScanResult) -> str:
-    """One-line summary written to stderr: verdict, counts, rule ids."""
+def render_summary(result: ScanResult, *, strict: bool = False) -> str:
+    """One-line summary written to stderr: verdict, counts, and the reason for
+    exit code 2 when only --strict makes the findings blocking."""
     highs, meds, infos = _group_by_severity(result.findings)
     parts = [
         "verdict=" + result.verdict,
@@ -92,6 +96,8 @@ def render_summary(result: ScanResult) -> str:
         "medium=%d" % len(meds),
         "info=%d" % len(infos),
     ]
+    if strict and (meds or infos) and result.verdict in (Verdict.HEALTHY, Verdict.NEEDS_ATTENTION):
+        parts.append("(exit code 2: --strict blocks on any finding)")
     return "corpuslint: " + " ".join(parts) + "\n"
 
 

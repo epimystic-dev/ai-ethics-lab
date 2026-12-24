@@ -44,6 +44,9 @@ Exit codes:
   entries or without the ones expected, unreadable input (`NaN` and `Infinity` are not JSON, and
   JSON nested deeper than 256 levels is refused), a usage error or an internal error
 
+`declare --validate` prints the audit findings on stderr for information only: it exits with `0`
+even when the audit is unhealthy. In a pipeline, save the declaration and run `audit` on it.
+
 Results go to stdout and the one-line summary to stderr, so `--json` output can be piped.
 Text output is ASCII. In the compass's own texts (`list`, `show`, `prompt`, `catalogue`)
 diacritics are folded (`pramana`). In every other line, where text from your files can appear,

@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 import unittest
 
 import corpuslint
@@ -76,6 +77,18 @@ class ManifestSchema(unittest.TestCase):
 
 
 class ReadmeExamplesRun(unittest.TestCase):
+    def test_summary_line_of_the_example_manifest_under_strict(self):
+        with open(README, "r", encoding="utf-8") as fh:
+            text = fh.read()
+        manifest = re.search(r"```json\n(.*?)```", text, re.S).group(1)
+        with tempfile.TemporaryDirectory(prefix="corpuslint_") as folder:
+            path = os.path.join(folder, "manifest.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(manifest)
+            r = run_cli("lint", "--strict", path)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("\n" + r.stderr.decode("ascii").strip() + "\n", text)
+
     def test_lint_clean_corpus(self):
         r = run_cli("lint", example("clean_corpus.json"))
         self.assertEqual(r.returncode, 0)

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/epimystic-dev/ai-ethics-lab/projects/2026-10-26_corpuslint/corpuslint/data/corpus-manifest.schema.json",
   "title": "Corpus manifest",
-  "description": "The manifest corpuslint reads. Implements E5. The schema describes the shape only: that a testimony document needs a testifier, that custody steps are in order and that sources are independent is checked by the linter. Other fields are allowed.",
+  "description": "The manifest corpuslint reads. Implements E5. The schema describes the shape only: that a testimony document needs a testifier, that custody steps are in order, that sources are independent and that ids do not repeat is checked by the linter. Other fields are allowed.",
   "type": "object",
   "properties": {
     "name": {

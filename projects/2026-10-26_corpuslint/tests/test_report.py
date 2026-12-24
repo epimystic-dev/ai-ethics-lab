@@ -6,9 +6,11 @@ report was meant to expose."""
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import unittest
 
-from corpuslint import lint, render_json, render_text
+from corpuslint import lint, lint_path, render_json, render_text
 
 
 class TextRender(unittest.TestCase):
@@ -57,6 +59,20 @@ class TextRender(unittest.TestCase):
         r = lint(payload)
         txt = render_text(r)
         self.assertIn("(no findings)", txt)
+
+    def test_a_file_that_was_not_checked_does_not_look_clean(self):
+        with tempfile.TemporaryDirectory(prefix="corpuslint_") as folder:
+            paths = [folder, os.path.join(folder, "missing.json")]
+            for name, data in (("empty", b""), ("cut", b'{"name": "x", '), ("bytes", b"\xff\xfe"),
+                               ("deep", b"[" * 300 + b"]" * 300), ("shape", b"[]")):
+                paths.append(os.path.join(folder, name))
+                with open(paths[-1], "wb") as fh:
+                    fh.write(data)
+            for path in paths:
+                with self.subTest(path=os.path.basename(path)):
+                    text = render_text(lint_path(path))
+                    self.assertNotIn("(no findings)", text)
+                    self.assertTrue(text.endswith("\n(not checked, verdict unknown)\n"), text)
 
 
 class JsonRender(unittest.TestCase):

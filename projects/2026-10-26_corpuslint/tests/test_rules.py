@@ -314,6 +314,31 @@ class AccountingRules(unittest.TestCase):
         self.assertNotIn("CORP-011", _ids(r))
 
 
+class RepeatedIds(unittest.TestCase):
+    def _lint(self, *ids):
+        """One document for each id; None leaves the id out."""
+        doc = dict(_manifest()["documents"][0], testimony_class="perception")
+        del doc["id"]
+        docs = [doc if i is None else dict(doc, id=i) for i in ids]
+        return lint({"name": "n", "documents": docs})
+
+    def test_018_one_finding_for_each_repeated_id(self):
+        r = self._lint("a", "b", "a", "c", "b", "a")
+        self.assertEqual(r.verdict, Verdict.NEEDS_ATTENTION)
+        self.assertEqual([(f.rule_id, f.where, f.detail) for f in r.findings],
+                         [("CORP-018", "a", {"indexes": [0, 2, 5]}), ("CORP-018", "b", {"indexes": [1, 4]})])
+
+    def test_018_ids_are_compared_as_text(self):
+        for pair in ((1, "1"), (0, 0)):
+            with self.subTest(pair=pair):
+                self.assertEqual(_ids(self._lint(*pair)), ["CORP-018"])
+
+    def test_018_different_or_missing_ids_are_clean(self):
+        for ids in (("a", "A"), ("a", "a "), (None, None), ("", ""), (None, "<doc-0>")):
+            with self.subTest(ids=ids):
+                self.assertEqual(_ids(self._lint(*ids)), [])
+
+
 class ManifestLevelRules(unittest.TestCase):
     def test_012_manifest_no_name(self):
         m = _manifest()

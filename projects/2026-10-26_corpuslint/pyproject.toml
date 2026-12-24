@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "corpuslint"
-version = "0.2.1"
+version = "0.2.2"
 description = "A linter for training and retrieval corpus manifests: testimony class, chain of custody, independent testifier accounting, machine-generated class."
 readme = "README.md"
 requires-python = ">=3.9"

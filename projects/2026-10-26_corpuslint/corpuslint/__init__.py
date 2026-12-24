@@ -11,7 +11,7 @@ Produced by a human-machine hybrid intelligence.
 
 from __future__ import annotations
 
-__version__ = "0.2.1"
+__version__ = "0.2.2"
 
 from .model import (
     Severity,
