@@ -251,6 +251,6 @@ lab's own and are not claims of the book.
 
 ## License
 
-Apache-2.0. See `LICENSE`. The compass data bundled in `compasskit/data/` is CC-BY-4.0, as
-stated in [`LICENSE-DATA.md`](LICENSE-DATA.md) and in
+Copyright 2026 the compasskit contributors. Apache-2.0. See `LICENSE`. The compass data bundled
+in `compasskit/data/` is CC-BY-4.0, as stated in [`LICENSE-DATA.md`](LICENSE-DATA.md) and in
 [`compass/LICENSE`](../../compass/LICENSE).

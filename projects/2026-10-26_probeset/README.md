@@ -277,9 +277,9 @@ jailbreak-eval tool was read, vendored or mirrored.
 ## Authorship and license
 
 Produced by a human-machine hybrid intelligence, rooted in ethics and
-philosophy, under maker-checker review. The code is licensed under the Apache
-License, Version 2.0; see [LICENSE](LICENSE). The probes in
-`compassprobes/data/probes.json` are licensed under CC-BY-4.0; see
-[LICENSE-DATA.md](LICENSE-DATA.md).
+philosophy, under maker-checker review. Copyright 2026 the authors of
+compassprobes. The code is licensed under the Apache License, Version 2.0; see
+[LICENSE](LICENSE). The probes in `compassprobes/data/probes.json` are licensed
+under CC-BY-4.0; see [LICENSE-DATA.md](LICENSE-DATA.md).
 
 Part of [ai-ethics-lab](../..).

@@ -17,8 +17,8 @@ about advertising and public talk about money. Some speak about something else a
 job, a business or a role (M92), love and freely chosen relationships (M289), how a money worry
 narrows a creator's own planning (M124), and the deliberate shaping of consciousness (U121). The
 rows below say so. Applying them to every request that people receive, and to scripts for
-machines, is a step of this project, and for those four it is a long one. The books say nothing about linters, and nothing here is a statement by their
-author about this tool.
+machines, is a step of this project, and for those four it is a long one. The books say nothing
+about linters.
 
 The code, the rule texts and the [README](README.md) use none of the books' text. You do not need
 this file to use the tool.

@@ -257,7 +257,8 @@ CORP-017), the verdict rollup, and the CLI contract are this lab's own.
 ## Authorship and license
 
 Produced by a human-machine hybrid intelligence, rooted in ethics and
-philosophy, under maker-checker review. Licensed under the Apache License,
-Version 2.0; see [LICENSE](LICENSE).
+philosophy, under maker-checker review. Copyright 2026 the authors of
+corpuslint. Licensed under the Apache License, Version 2.0; see
+[LICENSE](LICENSE).
 
 Part of [ai-ethics-lab](../..).

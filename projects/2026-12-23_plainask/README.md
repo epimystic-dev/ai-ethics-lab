@@ -415,8 +415,8 @@ government report.
 
 ## Authorship and license
 
-Produced by a human-machine hybrid intelligence under maker-checker review. Licensed under the
-Apache License, Version 2.0; see [LICENSE](LICENSE). The quotations in DERIVATION.md are not
-covered by it.
+Produced by a human-machine hybrid intelligence under maker-checker review. Copyright 2026 the
+authors of plainask. Licensed under the Apache License, Version 2.0; see [LICENSE](LICENSE). The
+quotations in DERIVATION.md are not covered by it.
 
 Part of [ai-ethics-lab](../..).
