@@ -8,6 +8,6 @@
   "test_cmd": "python -m unittest discover -s tests",
   "build_cmd": "python -m pip install -e .",
   "deps": [],
-  "license": "Apache-2.0",
+  "license": "Apache-2.0 AND CC-BY-4.0",
   "clean_room": "The decision rules are implemented from the primitive statements and sketches in Appendix B of the source book (CC-BY-4.0), adapted as recorded in NOTICE.md. The module design, data contracts, enforcement-layer judgements and audit rules are this lab's own. No third-party implementation was read, vendored or mirrored."
 }

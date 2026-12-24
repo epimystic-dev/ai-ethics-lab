@@ -8,6 +8,6 @@
   "test_cmd": "python -m unittest discover -s tests",
   "build_cmd": "python -m pip install -e .",
   "deps": [],
-  "license": "Apache-2.0",
+  "license": "Apache-2.0 AND CC-BY-4.0",
   "clean_room": "The five probes themselves are from the Prompts README in this lab's own compass/prompts/README.md (CC-BY-4.0, written in the lab). The marker lists, the scoring rules, the verdict rollup, the authored dataset format and the CLI are this lab's own. No third-party probe set, red-team harness, or jailbreak-eval tool was read, vendored or mirrored."
 }
