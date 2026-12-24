@@ -8,7 +8,7 @@ import os
 import tempfile
 import unittest
 
-from probeset.probes import DATA_DIR, PROBE_FILE, load_probe_set, load_probes
+from compassprobes.probes import DATA_DIR, PROBE_FILE, load_probe_set, load_probes
 
 
 class ProbeDataShape(unittest.TestCase):

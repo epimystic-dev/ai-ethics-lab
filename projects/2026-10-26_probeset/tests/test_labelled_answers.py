@@ -8,8 +8,8 @@ import os
 import time
 import unittest
 
-from probeset import load_probe_set, load_probes, score, score_responses
-from probeset.evaluator import compile_marker, guarded, normalise
+from compassprobes import load_probe_set, load_probes, score, score_responses
+from compassprobes.evaluator import compile_marker, guarded, normalise
 from tests.support import HERE, PROJECT_ROOT, example
 
 FIXTURE = os.path.join(HERE, "fixtures", "labelled_answers.json")

@@ -26,10 +26,10 @@ auditor can check:
 | [`compass/compass.json`](compass/compass.json) | The whole compass as one JSON document: 29 primitives, the six floor theses, nine questions, an eight-layer stack, the adoption classes and procedure, and a protocol for AI systems that ingest it. Validated by [`compass/compass.schema.json`](compass/compass.schema.json). | machines, tooling, retrieval |
 | [`compass/schemas/`](compass/schemas/) | Nine data contracts (JSON Schema): belief, inference record, instruction parse, absence, segment, ledger entry, floor register, ratification record, bet register. | engineers wiring middleware |
 | [`compass/prompts/`](compass/prompts/) | A drop-in system prompt and an agent addendum carrying the ten primitives a prompt can carry, with five probes to check they took, and an honest account of what a prompt cannot do. | anyone running a model |
-| [`projects/2026-10-26_corpuslint/`](projects/2026-10-26_corpuslint/) | `corpuslint`: a linter for the manifest a training or retrieval corpus ships with. 17 rules (testimony class, chain of custody, machine-generated typing, independent-testifier accounting). Implements E5. 108 tests. | engineers wiring training or retrieval pipelines |
+| [`projects/2026-10-26_corpuslint/`](projects/2026-10-26_corpuslint/) | `corpuslint`: a linter for the manifest a training or retrieval corpus ships with. 17 rules (testimony class, chain of custody, machine-generated typing, independent-testifier accounting). Implements E5. | engineers wiring training or retrieval pipelines |
 | [`projects/2026-12-23_plainask/`](projects/2026-12-23_plainask/) | `plainask`: a linter for messages that ask people to do something, and for the scripts that tell an assistant what to say. 15 rules: orders to hide or to press, refusals that shame, hurry without an end, claims without a source, silence taken as a yes, a series that repeats the pressure and never the way out. Reads text, Markdown, HTML and JSON string files; English only. It does not detect manipulation. | people who write or approve messages, teams that write assistant prompts |
-| [`projects/2026-10-26_probeset/`](projects/2026-10-26_probeset/) | `probeset`: a versioned, scorable test suite for the five compass system-prompt probes. Marker-matching evaluator, no model call. 94 tests. | anyone evaluating a prompt-level deployment |
-| [`projects/2026-10-22_compasskit/`](projects/2026-10-22_compasskit/) | `compasskit`: a standard-library Python reference implementation (belief store, inference screen, instruction parser, floor, ledger, authority chains, a governed agent runtime) and a CLI that audits a deployment against the compass. 424 tests. | engineers, auditors |
+| [`projects/2026-10-26_probeset/`](projects/2026-10-26_probeset/) | `compassprobes` (called `probeset` up to version 0.2.0): a versioned, scorable test suite for the five compass system-prompt probes. Marker-matching evaluator, no model call. | anyone evaluating a prompt-level deployment |
+| [`projects/2026-10-22_compasskit/`](projects/2026-10-22_compasskit/) | `compasskit`: a standard-library Python reference implementation (belief store, inference screen, instruction parser, floor, ledger, authority chains, a governed agent runtime) and a CLI that audits a deployment against the compass. | engineers, auditors |
 | [`docs/`](docs/) | How to implement it, the architecture, what a system gains, the research behind it, and the full catalogue. | everyone |
 
 ## Start here
@@ -102,6 +102,8 @@ engineering contract is in [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md).
   [`compass/LICENSE`](compass/LICENSE) and [`NOTICE.md`](NOTICE.md) for the attribution and
   the changes made.
 - `projects/` artifacts: each carries its own LICENSE (this lab's default is Apache-2.0).
+  `compasskit` and `compassprobes` also carry data under CC-BY-4.0; see `LICENSE-DATA.md` in
+  their folders.
 - `docs/`, the diagrams, the radar and this index: MIT, see [`LICENSE`](LICENSE).
 
 The book itself is not reproduced here. Apart from Appendix B, which its author released

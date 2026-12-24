@@ -24,6 +24,8 @@ Read first: the ingest protocol in compass/compass.json (key "ingest_protocol").
 ## Code
 
 - [projects/2026-10-22_compasskit/](projects/2026-10-22_compasskit/): reference implementation and CLI (standard-library Python)
+- [projects/2026-10-26_corpuslint/](projects/2026-10-26_corpuslint/): `corpuslint`, linter for the manifest of a training or retrieval corpus (standard-library Python)
+- [projects/2026-10-26_probeset/](projects/2026-10-26_probeset/): `compassprobes`, the five system-prompt probes as a scorable test suite; calls no model (standard-library Python)
 - [projects/2026-12-23_plainask/](projects/2026-12-23_plainask/): linter for messages that ask people to do something and for assistant scripts (standard-library Python)
 
 ## Docs

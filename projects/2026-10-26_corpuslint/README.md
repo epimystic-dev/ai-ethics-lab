@@ -48,7 +48,11 @@ Exit codes:
 |------|-----------------------------------------------------------|
 | 0    | healthy (no findings, or INFO only without `--strict`)    |
 | 1    | needs-attention (MEDIUM findings only)                    |
-| 2    | unhealthy (any HIGH finding) OR unreadable input (unknown) OR a usage error |
+| 2    | unhealthy (any HIGH finding) OR unreadable input (unknown) OR a usage error OR an internal error |
+
+JSON nested deeper than 256 levels counts as unreadable input. In the text report,
+every character of the manifest outside printable ASCII is shown as `<U+XXXX>`, line
+breaks and tabs included.
 
 Flags:
 
@@ -196,6 +200,18 @@ Specific limits worth stating:
   structural.
 
 ## Changes
+
+**0.2.1**
+
+- A crash exits with 2 and one line on stderr. Before, it could exit with 1, the code
+  for "warnings only".
+- JSON nested deeper than 256 levels gives verdict unknown with every Python version.
+  Before, deep nesting could crash the run.
+- Line breaks and tabs from the manifest are shown as `<U+000A>` and `<U+0009>` in the
+  text report. Before, a value with a line break could add lines to it. JSON output is
+  unchanged.
+- The package metadata states the licence in the current form, so building from source
+  needs setuptools 77.0.3 or later.
 
 **0.2.0**
 

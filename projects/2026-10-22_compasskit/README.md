@@ -41,11 +41,15 @@ Exit codes:
 - `0` clean: a healthy audit, every record valid, the ledger chains
 - `1` the audit needs attention (MEDIUM findings, or INFO under `--strict`)
 - `2` unhealthy (any HIGH finding), an invalid record, a broken ledger, a ledger without
-  entries or without the ones expected, or unreadable input (`NaN` and `Infinity` are not JSON)
+  entries or without the ones expected, unreadable input (`NaN` and `Infinity` are not JSON, and
+  JSON nested deeper than 256 levels is refused), a usage error or an internal error
 
 Results go to stdout and the one-line summary to stderr, so `--json` output can be piped.
-Text output is ASCII: diacritics are folded (`pramana`) and anything that cannot be folded
-is shown as `<U+XXXX>`. Files written with `--output` keep the original spelling.
+Text output is ASCII. In the compass's own texts (`list`, `show`, `prompt`, `catalogue`)
+diacritics are folded (`pramana`). In every other line, where text from your files can appear,
+each character outside printable ASCII is shown as `<U+XXXX>`, line breaks and tabs included. A
+value that a message puts in quotation marks may show Python's own escapes instead, such as `\n`.
+Files written with `--output` keep the original spelling.
 
 ## The modules
 
@@ -109,6 +113,20 @@ prints in a place the ledger's writer cannot change, and compare:
 - A file without entries always fails: the writer creates it with the first entry.
 
 In Python: `ledger.head(entries)` and `ledger.anchor_problem(entries, expect_head=...)`.
+
+## Changes in 0.3.1
+
+- A crash exits with 2 and one line on stderr. Before, it exited with 1, the code for "needs
+  attention".
+- JSON nested deeper than 256 levels is refused as unreadable with every Python version. Before,
+  deep nesting could crash a command. `Ledger.append` refuses an entry that deep, because the
+  ledger could not be read again. A ledger that already holds one no longer verifies.
+- Text from an input file is no longer folded: a full-width or accented letter and a line break
+  are shown as `<U+XXXX>`. Before, `audit` printed a full-width "safe" as plain `safe`, and a value
+  with a line break could add lines to the report. JSON output is unchanged.
+- The package metadata names both licences, Apache-2.0 for the code and CC-BY-4.0 for the bundled
+  data ([`LICENSE-DATA.md`](LICENSE-DATA.md)). Building from source needs setuptools 77.0.3 or
+  later.
 
 ## Changes in 0.3.0
 
@@ -234,4 +252,5 @@ lab's own and are not claims of the book.
 ## License
 
 Apache-2.0. See `LICENSE`. The compass data bundled in `compasskit/data/` is CC-BY-4.0, as
-stated in [`compass/LICENSE`](../../compass/LICENSE).
+stated in [`LICENSE-DATA.md`](LICENSE-DATA.md) and in
+[`compass/LICENSE`](../../compass/LICENSE).

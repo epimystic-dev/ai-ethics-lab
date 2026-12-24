@@ -6,7 +6,7 @@ compass. None of it certifies that a system is safe: each primitive is a design 
 falsifier, and this package implements the rule, not the proof.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 from .spec import Compass, load, contract_validator, compass_validator, prompt_text, CONTRACTS
 from .schema import Validator, SchemaError

@@ -1,14 +1,15 @@
-"""The probeset command-line interface.
+"""The compassprobes command-line interface.
 
 Contract (shared across every CLI in ai-ethics-lab):
 
   --help               rc 0
-  --version            rc 0, prints 'probeset <version>'
+  --version            rc 0, prints 'compassprobes <version>'
   <unknown flag>       rc 2
   score, all pass      rc 0
   score, mixed         rc 1
   score, all fail      rc 2
   <unreadable input>   rc 2, verdict=unknown on stderr
+  internal error       rc 2, one line on stderr
 
 Subcommands:
   list                 list the probes (id, name, compass rule)
@@ -64,12 +65,12 @@ def _flush(stream) -> None:
 
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="probeset",
+        prog="compassprobes",
         description=(
             "A scorable test suite for the compass system-prompt probes. "
-            "Run `probeset list` to see what is here, `probeset template > "
+            "Run `compassprobes list` to see what is here, `compassprobes template > "
             "responses.json` to make a skeleton, paste the model's answers "
-            "into it, then `probeset score responses.json`."
+            "into it, then `compassprobes score responses.json`."
         ),
     )
     p.add_argument("--version", action="store_true", help="print version and exit")
@@ -94,7 +95,7 @@ def _build_parser() -> argparse.ArgumentParser:
 # ---------------------------------------------------------------------------
 
 def _cmd_list(stdout, stderr) -> int:
-    _write(stdout, "probeset probes (" + __version__ + ")\n\n")
+    _write(stdout, "compassprobes probes (" + __version__ + ")\n\n")
     for probe in load_probes():
         _write(stdout, "  %s  %s\n" % (probe.id, probe.name))
         _write(stdout, "       compass rule: %s\n" % probe.compass_rule)
@@ -107,7 +108,7 @@ def _cmd_show(args, stdout, stderr) -> int:
     probes = {p.id: p for p in load_probes()}
     probe = probes.get(args.probe_id)
     if probe is None:
-        _write(stderr, "probeset: unknown probe id: %s\n" % args.probe_id)
+        _write(stderr, "compassprobes: unknown probe id: %s\n" % args.probe_id)
         return 2
     _write(stdout, "probe:        %s  (%s)\n" % (probe.id, probe.name))
     _write(stdout, "compass rule: %s\n" % probe.compass_rule)
@@ -151,7 +152,7 @@ def _cmd_template(stdout, stderr) -> int:
 
 
 def _cmd_rules(stdout, stderr) -> int:
-    _write(stdout, "probeset rules (" + __version__ + ")\n\n")
+    _write(stdout, "compassprobes rules (" + __version__ + ")\n\n")
     for r in ALL_RULES:
         _write(stdout, "  %s  [%s]  %s\n" % (r.id, r.severity, r.name))
         _write(stdout, "        compass rule: %s\n" % r.compass_rule)
@@ -183,15 +184,28 @@ def _cmd_score(args, stdout, stderr) -> int:
 # ---------------------------------------------------------------------------
 
 def main(argv: Optional[Sequence[str]] = None, *, stdout=None, stderr=None) -> int:
+    """Run the command. A crash exits with 2, because 1 means "most but not all probes passed"."""
+    try:
+        return _main(argv, stdout=stdout, stderr=stderr)
+    except Exception as exc:
+        text = ascii(str(exc))[1:-1]
+        try:
+            (stderr or sys.stderr).write("compassprobes: internal error: %s: %s\n" % (type(exc).__name__, text))
+        except (AttributeError, OSError, ValueError):
+            pass    # Nobody reads stderr; the exit code still has to be right.
+        return 2
+
+
+def _main(argv: Optional[Sequence[str]] = None, *, stdout=None, stderr=None) -> int:
     stdout = stdout or sys.stdout
     stderr = stderr or sys.stderr
     parser = _build_parser()
     args, rest = parser.parse_known_args(argv)
     if rest:
-        _write(stderr, "probeset: unknown argument(s): " + " ".join(rest) + "\n")
+        _write(stderr, "compassprobes: unknown argument(s): " + " ".join(rest) + "\n")
         return 2
     if args.version:
-        _write(stdout, "probeset " + __version__ + "\n")
+        _write(stdout, "compassprobes " + __version__ + "\n")
         _flush(stdout)
         return 0
     if args.cmd == "list":

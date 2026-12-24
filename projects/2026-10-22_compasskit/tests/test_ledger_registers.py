@@ -75,6 +75,20 @@ class LedgerTests(unittest.TestCase):
         with self.assertRaises(LedgerError):
             self.led.append(sub(principal_chain=[]), written_by="audit-service")
 
+    def test_nothing_is_written_that_read_refuses(self):
+        def deep(levels):
+            value = []
+            for _ in range(levels - 1):
+                value = [value]
+            return value
+
+        # The entry itself is one level.
+        self.led.append(sub(expected_effects=deep(255)), written_by="audit-service")
+        with self.assertRaisesRegex(LedgerError, "nesting deeper than 256 levels"):
+            self.led.append(sub(expected_effects=deep(256)), written_by="audit-service")
+        self.led.append(sub(), written_by="audit-service")
+        self.assertEqual(verify(self.path), (True, 2, "ok"))
+
     def test_edit_is_detected(self):
         for i in range(3):
             self.led.append(sub("review change %d" % i), written_by="audit-service")

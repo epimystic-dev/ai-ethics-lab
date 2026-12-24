@@ -11,6 +11,7 @@ Contract (shared across every linter in ai-ethics-lab):
   INFO only            rc 0 (unless --strict), verdict=healthy with INFO lines
   MEDIUM finding       rc 1 (or 2 under --strict)
   HIGH finding         rc 2
+  internal error       rc 2, one line on stderr
 
 Results go to stdout; the one-line summary and diagnostics go to stderr.
 """
@@ -163,6 +164,19 @@ def _result_rc(result, *, strict: bool) -> int:
 # ---------------------------------------------------------------------------
 
 def main(argv: Optional[Sequence[str]] = None, *, stdout=None, stderr=None) -> int:
+    """Run the command. A crash exits with 2, because 1 means "warnings only"."""
+    try:
+        return _main(argv, stdout=stdout, stderr=stderr)
+    except Exception as exc:
+        text = ascii(str(exc))[1:-1]
+        try:
+            (stderr or sys.stderr).write("corpuslint: internal error: %s: %s\n" % (type(exc).__name__, text))
+        except (AttributeError, OSError, ValueError):
+            pass    # Nobody reads stderr; the exit code still has to be right.
+        return 2
+
+
+def _main(argv: Optional[Sequence[str]] = None, *, stdout=None, stderr=None) -> int:
     stdout = stdout or sys.stdout
     stderr = stderr or sys.stderr
     parser = _build_parser()

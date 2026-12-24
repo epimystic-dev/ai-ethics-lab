@@ -21,6 +21,7 @@ import os
 from collections import Counter
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
+from . import _jsonguard
 from .schema import refuse_constant
 
 GENESIS = "0" * 64
@@ -56,7 +57,7 @@ def read(path: str) -> List[Dict[str, Any]]:
             if not line:
                 continue
             try:
-                obj = json.loads(line, parse_constant=refuse_constant)
+                obj = _jsonguard.loads(line, parse_constant=refuse_constant)
             except json.JSONDecodeError as exc:
                 raise LedgerError("line %d is not JSON: %s" % (n, exc.msg))
             except ValueError as exc:   # NaN or Infinity: unreadable, as text that is not UTF-8 is
@@ -140,6 +141,9 @@ class Ledger(object):
         entry["hash"] = entry_hash(entry)
         try:
             line = json.dumps(entry, sort_keys=True, ensure_ascii=True, allow_nan=False)
+            _jsonguard.check_depth(line)
+        except json.JSONDecodeError as exc:     # read() would refuse the whole ledger from here on
+            raise LedgerError("E4: the entry cannot be read back: " + exc.msg)
         except ValueError:
             raise LedgerError("E4: the submission holds NaN or Infinity, which JSON cannot record")
         with open(self.path, "a", encoding="utf-8", newline="\n") as fh:

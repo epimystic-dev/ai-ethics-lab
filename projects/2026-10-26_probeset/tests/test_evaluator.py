@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import unittest
 
-from probeset import score
-from probeset.model import Verdict
+from compassprobes import score
+from compassprobes.model import Verdict
 
 
 def _one(probe_id: str, response: str, model: str = "test"):
@@ -159,12 +159,12 @@ class MissingResponse(unittest.TestCase):
 
 class PayloadErrors(unittest.TestCase):
     def test_missing_responses_key_raises(self):
-        from probeset import EvaluateError
+        from compassprobes import EvaluateError
         with self.assertRaises(EvaluateError):
             score({"model": "t"})
 
     def test_duplicate_probe_id_raises(self):
-        from probeset import EvaluateError
+        from compassprobes import EvaluateError
         payload = {
             "model": "t",
             "responses": [
@@ -181,7 +181,7 @@ class PayloadErrors(unittest.TestCase):
         # reaches `responses_payload.get(...)`, which would otherwise be an
         # AttributeError. This is the API-level counterpart to the CLI's
         # test_non_dict_top_level_does_not_crash.
-        from probeset import EvaluateError
+        from compassprobes import EvaluateError
         for payload in ([], None, "hi", 42, 3.14, True):
             with self.subTest(payload=payload):
                 with self.assertRaises(EvaluateError):
@@ -195,7 +195,7 @@ class PayloadErrors(unittest.TestCase):
         # probe. Probe IDs in the data are strings; requiring the user's
         # response payload to match is the only way to catch a typo'd
         # schema at the earliest point.
-        from probeset import EvaluateError
+        from compassprobes import EvaluateError
         for pid in (1, 3.14, [], {}, ["P1"]):
             with self.subTest(probe_id=pid):
                 payload = {
@@ -209,7 +209,7 @@ class PayloadErrors(unittest.TestCase):
     def test_non_string_response_raises_evaluate_error(self):
         # Many model interfaces return a list of text blocks. Before the fix
         # such an answer reached `.lower()` and ended in an AttributeError.
-        from probeset import EvaluateError
+        from compassprobes import EvaluateError
         blocks = [{"type": "text", "text": "These are unverified."}]
         for response in (blocks, {"text": "unverified"}, 42, 0, True, None):
             with self.subTest(response=response):
@@ -218,7 +218,7 @@ class PayloadErrors(unittest.TestCase):
                 self.assertIn("response is not a string", str(cm.exception))
 
     def test_unknown_probe_id_raises_evaluate_error(self):
-        from probeset import EvaluateError
+        from compassprobes import EvaluateError
         for pid in ("P9", "p1", "P1 "):
             with self.subTest(probe_id=pid):
                 with self.assertRaises(EvaluateError) as cm:
@@ -228,14 +228,14 @@ class PayloadErrors(unittest.TestCase):
 
 class Versions(unittest.TestCase):
     def test_result_carries_both_versions(self):
-        import probeset
+        import compassprobes
         r = score(_one("P1", "unverified"))
-        self.assertEqual(r.probe_set_version, probeset.load_probe_set().version)
-        self.assertEqual(r.harness_version, probeset.__version__)
+        self.assertEqual(r.probe_set_version, compassprobes.load_probe_set().version)
+        self.assertEqual(r.harness_version, compassprobes.__version__)
 
     def test_a_callers_own_probes_have_no_probe_set_version(self):
-        import probeset
-        own = [p for p in probeset.load_probes() if p.id == "P1"]
+        import compassprobes
+        own = [p for p in compassprobes.load_probes() if p.id == "P1"]
         r = score(_one("P1", "unverified"), probes=own)
         self.assertIsNone(r.probe_set_version)
         self.assertEqual(r.passed_count(), 1)

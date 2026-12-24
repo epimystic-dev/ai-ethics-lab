@@ -19,9 +19,8 @@ from .model import Finding, ScanResult, Severity
 # ---------------------------------------------------------------------------
 
 def _ascii_escape(s) -> str:
-    """Render every character outside printable ASCII as <U+XXXX>. Tabs and
-    newlines are kept so a report stays readable; anything else above 0x7E or
-    below 0x20 is escaped."""
+    """Render every character outside printable ASCII as <U+XXXX>, line breaks
+    and tabs included, so that a scanned file cannot add lines to the report."""
     if s is None:
         return ""
     if not isinstance(s, str):
@@ -29,9 +28,7 @@ def _ascii_escape(s) -> str:
     out = []
     for ch in s:
         code = ord(ch)
-        if ch in ("\t", "\n"):
-            out.append(ch)
-        elif 0x20 <= code <= 0x7E:
+        if 0x20 <= code <= 0x7E:
             out.append(ch)
         else:
             out.append("<U+%04X>" % code)

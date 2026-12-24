@@ -77,7 +77,7 @@ class UnreadableInput(unittest.TestCase):
         # on Windows surfaces PermissionError; on POSIX, IsADirectoryError)
         # must be reported through the same uniform OSError path in
         # linter.lint_path, not propagated as a bare traceback. This brings
-        # corpuslint's hostile-input discipline to parity with the probeset
+        # corpuslint's hostile-input discipline to parity with the compassprobes
         # and compasskit regression tests.
         tmp = tempfile.mkdtemp(prefix="corpuslint_test_")
         try:
@@ -95,7 +95,7 @@ class UnreadableInput(unittest.TestCase):
         # not propagate a bare UnicodeDecodeError traceback. Before the
         # UnicodeDecodeError branch was added to linter.lint_path, corpuslint
         # exited rc=1 with a Python stack frame on binary input. Companion to
-        # the probeset score fix landed 2026-11-03.
+        # the compassprobes score fix landed 2026-11-03.
         tmp = tempfile.NamedTemporaryFile(suffix=".json", delete=False)
         try:
             tmp.write(b"\x00\x01\xff\xfe\x02")

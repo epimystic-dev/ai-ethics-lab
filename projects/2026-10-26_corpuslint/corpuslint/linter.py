@@ -6,6 +6,7 @@ import json
 import os
 from typing import Iterable, List, Optional, Tuple
 
+from . import _jsonguard
 from .model import (
     Document,
     Finding,
@@ -164,7 +165,7 @@ def lint_path(
         )
     try:
         with open(path, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
+            data = _jsonguard.load(fh)
     except UnicodeDecodeError as e:
         return ScanResult(
             findings=[],

@@ -22,7 +22,7 @@ import unicodedata
 from functools import lru_cache
 from typing import Collection, Dict, Iterable, List, Optional
 
-from . import __version__
+from . import __version__, _jsonguard
 from .model import (
     Finding,
     MatchReport,
@@ -308,7 +308,7 @@ def score_responses(path: str) -> ScanResult:
         return _unknown(f"file-not-found: {path}")
     try:
         with open(path, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
+            data = _jsonguard.load(fh)
     except OSError as e:
         return _unknown(f"cannot read {path}: {e.strerror or e}")
     except UnicodeDecodeError as e:

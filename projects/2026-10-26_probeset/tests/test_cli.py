@@ -7,7 +7,7 @@ import os
 import tempfile
 import unittest
 
-from probeset import __version__, load_probe_set
+from compassprobes import __version__, load_probe_set
 from tests.support import example, run_cli
 
 
@@ -112,7 +112,7 @@ class UnreadableInput(unittest.TestCase):
         # on Windows surfaces PermissionError; on POSIX, IsADirectoryError)
         # must be reported through the same uniform error path as a missing
         # file, not propagated as a bare OSError traceback.
-        tmp = tempfile.mkdtemp(prefix="probeset_test_")
+        tmp = tempfile.mkdtemp(prefix="compassprobes_test_")
         try:
             r = run_cli("score", tmp)
             self.assertEqual(r.returncode, 2)
@@ -127,7 +127,7 @@ class UnreadableInput(unittest.TestCase):
         # artefact) must surface through the uniform UNKNOWN-verdict path,
         # not propagate a bare UnicodeDecodeError traceback. Before the fix
         # that routed UnicodeDecodeError to the same `cannot read` message
-        # as OSError, probeset exited rc=1 with a Python stack frame.
+        # as OSError, compassprobes exited rc=1 with a Python stack frame.
         tmp = tempfile.NamedTemporaryFile(suffix=".json", delete=False)
         try:
             tmp.write(b"\x00\x01\xff\xfe\x02")

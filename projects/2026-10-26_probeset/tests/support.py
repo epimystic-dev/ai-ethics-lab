@@ -1,4 +1,4 @@
-"""Test helpers shared across the probeset suite."""
+"""Test helpers shared across the compassprobes suite."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def run_cli(*args: str, env_extra: Optional[Dict[str, str]] = None) -> CliResult
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     if env_extra:
         env.update(env_extra)
-    cmd = [sys.executable, "-m", "probeset"] + list(args)
+    cmd = [sys.executable, "-m", "compassprobes"] + list(args)
     proc = subprocess.run(
         cmd,
         cwd=PROJECT_ROOT,

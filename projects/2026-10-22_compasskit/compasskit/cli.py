@@ -10,8 +10,10 @@
   ledger-verify FILE       verify an action ledger's hash chain, and compare it with a head
                  recorded elsewhere (exit 0 / 2)
 
-Results go to stdout, diagnostics to stderr. Terminal text is folded to ASCII so it can be
-written to any console; --json output is ASCII-escaped by the encoder.
+Results go to stdout, diagnostics to stderr. Terminal text is ASCII so it can be written to any
+console: the compass's own texts are folded, and in every other line each character outside
+printable ASCII is shown as <U+XXXX>. --json output is ASCII-escaped by the encoder. A crash
+exits with 2.
 """
 
 from __future__ import annotations
@@ -23,14 +25,14 @@ import os
 import sys
 from typing import Any, List, Optional, Sequence, TextIO
 
-from . import __version__
+from . import __version__, _jsonguard
 from .audit import MAX_LOOSENING_DAYS, MAX_REVIEW_DAYS, audit, exit_code, verdict
 from .declare import scaffold_declaration
 from .ledger import LedgerError, anchor_problem, head as ledger_head, read as read_ledger, verify as verify_ledger
 from .render import catalogue
 from .schema import refuse_constant
 from .spec import CONTRACTS, Compass, contract_validator, prompt_text
-from .text import fold
+from .text import fold, visible
 
 
 def _question_arg(s: str) -> int:
@@ -123,12 +125,18 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _emit(stream: TextIO, text: str) -> None:
+    """Write one line that may hold values from the input."""
+    stream.write(visible(text) + "\n")
+
+
+def _emit_own(stream: TextIO, text: str) -> None:
+    """Write the compass's own text, with its diacritics folded."""
     stream.write(fold(text) + "\n")
 
 
 def _load_json(path: str) -> Any:
     with open(path, encoding="utf-8") as fh:
-        return json.load(fh, parse_constant=refuse_constant)
+        return _jsonguard.load(fh, parse_constant=refuse_constant)
 
 
 def _records(path: str) -> List[Any]:
@@ -138,14 +146,14 @@ def _records(path: str) -> List[Any]:
     if not stripped:
         return []
     try:
-        data = json.loads(stripped, parse_constant=refuse_constant)
+        data = _jsonguard.loads(stripped, parse_constant=refuse_constant)
         return data if isinstance(data, list) else [data]
     except json.JSONDecodeError:
         out = []
         for n, line in enumerate(raw.splitlines(), 1):
             if line.strip():
                 try:
-                    out.append(json.loads(line, parse_constant=refuse_constant))
+                    out.append(_jsonguard.loads(line, parse_constant=refuse_constant))
                 except ValueError as exc:
                     raise ValueError("line %d is not JSON (%s)" % (n, getattr(exc, "msg", exc)))
         return out
@@ -153,6 +161,20 @@ def _records(path: str) -> List[Any]:
 
 def main(argv: Optional[Sequence[str]] = None, stdout: Optional[TextIO] = None,
          stderr: Optional[TextIO] = None) -> int:
+    """Run the command. A crash exits with 2, because 1 means "needs attention"."""
+    try:
+        return _main(argv, stdout, stderr)
+    except Exception as exc:
+        text = ascii(str(exc))[1:-1]
+        try:
+            (stderr or sys.stderr).write("compasskit: internal error: %s: %s\n" % (type(exc).__name__, text))
+        except (AttributeError, OSError, ValueError):
+            pass    # Nobody reads stderr; the exit code still has to be right.
+        return 2
+
+
+def _main(argv: Optional[Sequence[str]] = None, stdout: Optional[TextIO] = None,
+          stderr: Optional[TextIO] = None) -> int:
     out = stdout or sys.stdout
     err = stderr or sys.stderr
     args = _build_parser().parse_args(list(argv) if argv is not None else None)
@@ -171,7 +193,7 @@ def main(argv: Optional[Sequence[str]] = None, stdout: Optional[TextIO] = None,
                                      indent=2) + "\n")
             else:
                 for p in rows:
-                    _emit(out, "%-6s Q%d  class %s  %-46s %s" % (
+                    _emit_own(out, "%-6s Q%d  class %s  %-46s %s" % (
                         p["id"], p["question"], p["adoption"]["base_class"], p["name"],
                         "/".join(p["enforcement_layers"])))
             _emit(err, "compasskit: %d primitive(s)" % len(rows))
@@ -186,21 +208,21 @@ def main(argv: Optional[Sequence[str]] = None, stdout: Optional[TextIO] = None,
             if args.json:
                 out.write(json.dumps(p, indent=2) + "\n")
                 return 0
-            _emit(out, "%s  %s  (series %s, question %d, class %s)" % (
+            _emit_own(out, "%s  %s  (series %s, question %d, class %s)" % (
                 p["id"], p["name"], p["series"], p["question"], p["adoption"]["base_class"]))
             for label, key in (("In one sentence", "summary"), ("For example", "example"),
                                ("Statement", "statement"), ("Warrant", "warrant"),
                                ("Failure mode", "failure_mode"), ("Sketch", "sketch"),
                                ("Falsifier", "falsifier")):
-                _emit(out, "")
-                _emit(out, label + ".  " + p[key])
-            _emit(out, "")
-            _emit(out, "Class.  " + p["adoption"]["class_reason"])
-            _emit(out, "Enforced at: " + ", ".join(p["enforcement_layers"]))
+                _emit_own(out, "")
+                _emit_own(out, label + ".  " + p[key])
+            _emit_own(out, "")
+            _emit_own(out, "Class.  " + p["adoption"]["class_reason"])
+            _emit_own(out, "Enforced at: " + ", ".join(p["enforcement_layers"]))
             if p.get("data_contract"):
-                _emit(out, "Data contract: compass/" + p["data_contract"])
+                _emit_own(out, "Data contract: compass/" + p["data_contract"])
             if p.get("book_chapters"):
-                _emit(out, "Book chapters: " + ", ".join(str(n) for n in p["book_chapters"]))
+                _emit_own(out, "Book chapters: " + ", ".join(str(n) for n in p["book_chapters"]))
             return 0
 
         if args.command == "audit":

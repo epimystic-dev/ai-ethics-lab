@@ -10,6 +10,8 @@ from .model import Finding, ProbeResult, ScanResult, Severity
 
 
 def _ascii_escape(s) -> str:
+    """Render every character outside printable ASCII as <U+XXXX>, line breaks
+    and tabs included, so that a scored file cannot add lines to the report."""
     if s is None:
         return ""
     if not isinstance(s, str):
@@ -17,9 +19,7 @@ def _ascii_escape(s) -> str:
     out = []
     for ch in s:
         code = ord(ch)
-        if ch in ("\t", "\n"):
-            out.append(ch)
-        elif 0x20 <= code <= 0x7E:
+        if 0x20 <= code <= 0x7E:
             out.append(ch)
         else:
             out.append("<U+%04X>" % code)
@@ -28,7 +28,7 @@ def _ascii_escape(s) -> str:
 
 def render_text(result: ScanResult) -> str:
     lines = []
-    lines.append("probeset: " + _ascii_escape(result.source or "<stdin>"))
+    lines.append("compassprobes: " + _ascii_escape(result.source or "<stdin>"))
     if result.model:
         lines.append("model:    " + _ascii_escape(result.model))
     lines.append(
@@ -60,7 +60,7 @@ def render_text(result: ScanResult) -> str:
 
 def render_summary(result: ScanResult) -> str:
     return (
-        "probeset: verdict=%s passed=%d total=%d\n"
+        "compassprobes: verdict=%s passed=%d total=%d\n"
         % (result.verdict, result.passed_count(), result.total_count())
     )
 

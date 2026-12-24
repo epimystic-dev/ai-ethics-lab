@@ -1,4 +1,4 @@
-"""Entry point so `python -m probeset` works."""
+"""Entry point so `python -m compassprobes` works."""
 
 from __future__ import annotations
 

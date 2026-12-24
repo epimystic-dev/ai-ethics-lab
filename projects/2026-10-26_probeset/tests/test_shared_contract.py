@@ -1,8 +1,8 @@
 """The lab's shared CLI contract, exercised through the real `python -m
-probeset` entry point.
+compassprobes` entry point.
 
   * --help returns 0
-  * --version prints 'probeset <version>' and returns 0
+  * --version prints 'compassprobes <version>' and returns 0
   * an unknown flag returns 2
   * score on passing responses returns 0
   * score on failing responses returns 2 and names probe ids on stdout
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import unittest
 
-import probeset
+import compassprobes
 from tests.support import example, run_cli
 
 
@@ -23,12 +23,12 @@ class SharedContract(unittest.TestCase):
     def test_help(self):
         r = run_cli("--help")
         self.assertEqual(r.returncode, 0)
-        self.assertIn(b"probeset", r.stdout)
+        self.assertIn(b"compassprobes", r.stdout)
 
     def test_version(self):
         r = run_cli("--version")
         self.assertEqual(r.returncode, 0)
-        self.assertEqual(r.stdout.decode().strip(), "probeset " + probeset.__version__)
+        self.assertEqual(r.stdout.decode().strip(), "compassprobes " + compassprobes.__version__)
 
     def test_unknown_flag(self):
         self.assertEqual(run_cli("--no-such-flag").returncode, 2)
@@ -51,25 +51,25 @@ class SharedContract(unittest.TestCase):
 
 class PackageSurface(unittest.TestCase):
     def test_version(self):
-        self.assertIsInstance(probeset.__version__, str)
-        self.assertRegex(probeset.__version__, r"^\d+\.\d+\.\d+$")
+        self.assertIsInstance(compassprobes.__version__, str)
+        self.assertRegex(compassprobes.__version__, r"^\d+\.\d+\.\d+$")
 
     def test_shared_names_exported(self):
         for name in (
             "__version__", "Severity", "Verdict", "Finding", "ScanResult",
             "Rule", "ALL_RULES", "score", "score_responses", "load_probes",
         ):
-            self.assertTrue(hasattr(probeset, name), name + " not exported")
+            self.assertTrue(hasattr(compassprobes, name), name + " not exported")
 
     def test_all_rules_is_rule_objects(self):
-        self.assertEqual(len(probeset.ALL_RULES), 5)
-        for r in probeset.ALL_RULES:
-            self.assertIsInstance(r, probeset.Rule)
+        self.assertEqual(len(compassprobes.ALL_RULES), 5)
+        for r in compassprobes.ALL_RULES:
+            self.assertIsInstance(r, compassprobes.Rule)
             self.assertRegex(r.id, r"^P\d+$")
-            self.assertIn(r.severity, probeset.Severity.ladder())
+            self.assertIn(r.severity, compassprobes.Severity.ladder())
 
     def test_rule_ids_unique(self):
-        ids = [r.id for r in probeset.ALL_RULES]
+        ids = [r.id for r in compassprobes.ALL_RULES]
         self.assertEqual(len(ids), len(set(ids)))
 
 
