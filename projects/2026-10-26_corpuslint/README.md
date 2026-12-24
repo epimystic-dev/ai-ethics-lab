@@ -207,6 +207,9 @@ Specific limits worth stating:
   for "warnings only".
 - JSON nested deeper than 256 levels gives verdict unknown with every Python version.
   Before, deep nesting could crash the run.
+- A file that cannot be judged for any other reason, such as a number with more than
+  4,300 digits, gives verdict unknown too, and the files after it are still checked.
+  Before, it ended the run.
 - Line breaks and tabs from the manifest are shown as `<U+000A>` and `<U+0009>` in the
   text report. Before, a value with a line break could add lines to it. JSON output is
   unchanged.

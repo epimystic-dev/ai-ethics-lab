@@ -317,6 +317,8 @@ def score_responses(path: str) -> ScanResult:
         )
     except json.JSONDecodeError as e:
         return _unknown(f"json-error: {e.msg} at line {e.lineno}")
+    except ValueError as e:  # a number with more than 4,300 digits
+        return _unknown(f"cannot read {path}: {e}")
     try:
         return score(data, source=path)
     except EvaluateError as e:

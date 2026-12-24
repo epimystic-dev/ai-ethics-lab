@@ -152,9 +152,10 @@ def lint_path(
     machine_hints: Optional[Iterable[str]] = None,
 ) -> ScanResult:
     """Read a manifest file from disk and lint it. If the file cannot be read
-    or parsed, returns a ScanResult with verdict UNKNOWN and no findings; the
-    error is attached as source so the caller can show it. Raises ValueError
-    for the same options as lint()."""
+    or parsed, or anything else fails while it is judged, returns a ScanResult
+    with verdict UNKNOWN and no findings; the error is attached as source so
+    the caller can show it and go on with the next file. Raises ValueError for
+    the same options as lint()."""
     disable, machine_hints = check_options(disable, machine_hints)
     if not os.path.exists(path):
         return ScanResult(
@@ -166,6 +167,13 @@ def lint_path(
     try:
         with open(path, "r", encoding="utf-8") as fh:
             data = _jsonguard.load(fh)
+        return lint(
+            data,
+            source=path,
+            disable=disable,
+            include_info=include_info,
+            machine_hints=machine_hints,
+        )
     except UnicodeDecodeError as e:
         return ScanResult(
             findings=[],
@@ -187,18 +195,17 @@ def lint_path(
             scanned=0,
             source=f"os-error: {e}",
         )
-    try:
-        return lint(
-            data,
-            source=path,
-            disable=disable,
-            include_info=include_info,
-            machine_hints=machine_hints,
-        )
     except LintError as e:
         return ScanResult(
             findings=[],
             verdict=Verdict.UNKNOWN,
             scanned=0,
             source=f"lint-error: {e}",
+        )
+    except Exception as e:  # for example a number with more than 4,300 digits
+        return ScanResult(
+            findings=[],
+            verdict=Verdict.UNKNOWN,
+            scanned=0,
+            source=f"read-error: {path}: {type(e).__name__}: {e}",
         )

@@ -188,11 +188,18 @@ def main(argv: Optional[Sequence[str]] = None, *, stdout=None, stderr=None) -> i
     try:
         return _main(argv, stdout=stdout, stderr=stderr)
     except Exception as exc:
-        text = ascii(str(exc))[1:-1]
         try:
-            (stderr or sys.stderr).write("compassprobes: internal error: %s: %s\n" % (type(exc).__name__, text))
-        except (AttributeError, OSError, ValueError):
-            pass    # Nobody reads stderr; the exit code still has to be right.
+            text = ascii(str(exc))[1:-1]
+        except Exception:
+            text = "(no message)"
+        err = stderr if stderr is not None else sys.stderr
+        try:
+            err.write("compassprobes: internal error: %s: %s\n" % (type(exc).__name__, text))
+        except Exception:
+            # stderr is closed or full; the exit code still counts. Python would
+            # flush sys.stderr again at exit and end with 120.
+            if err is sys.stderr:
+                sys.stderr = None
         return 2
 
 

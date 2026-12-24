@@ -58,6 +58,28 @@ class Crash(unittest.TestCase):
                 with self.assertRaises(type(exc)):
                     cli.main([])
 
+    def test_exit_code_of_a_process_that_cannot_write_to_stderr(self):
+        # Python flushes its own stderr again at exit. A failure there would
+        # replace the exit code with 120.
+        project = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        code = ("import sys\nfrom compassprobes import cli\n"
+                "def broken(*args, **kwargs):\n    raise RuntimeError('x')\n"
+                "cli._main = broken\nsys.exit(cli.main([]))\n")
+        with open(__file__, "rb") as read_only:
+            r = subprocess.run([sys.executable, "-c", code], cwd=project, timeout=60,
+                               stdout=subprocess.DEVNULL, stderr=read_only)
+        self.assertEqual(r.returncode, 2)
+
+    def test_crash_whose_message_cannot_be_read(self):
+        class Unprintable(Exception):
+            def __str__(self):
+                raise RuntimeError("no text")
+
+        err = io.StringIO()
+        with mock.patch.object(cli, "_main", side_effect=Unprintable):
+            self.assertEqual(cli.main([], stderr=err), 2)
+        self.assertEqual(err.getvalue(), "compassprobes: internal error: Unprintable: (no message)\n")
+
 
 class NestingGuard(unittest.TestCase):
     def test_256_levels_are_read_and_257_are_refused(self):
@@ -94,6 +116,23 @@ class HostileFiles(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn(b"not valid utf-8", out)
 
+    @unittest.skipUnless(hasattr(sys, "set_int_max_str_digits"), "this Python reads a number of any length")
+    def test_a_number_of_5000_digits(self):
+        limit = sys.get_int_max_str_digits()
+        self.addCleanup(sys.set_int_max_str_digits, limit)
+        sys.set_int_max_str_digits(4300)
+        with tempfile.TemporaryDirectory(prefix="compassprobes_") as folder:
+            path = os.path.join(folder, "input.json")
+            with open(path, "w", encoding="ascii") as fh:
+                fh.write('{"x": ' + "9" * 5000 + "}")
+            out, err = io.StringIO(), io.StringIO()
+            code = cli.main(["score", "--json", path], stdout=out, stderr=err)
+        self.assertEqual(code, 2)
+        self.assertNotIn("internal error", err.getvalue())
+        report = json.loads(out.getvalue())
+        self.assertEqual(report["verdict"], "unknown")
+        self.assertIn("cannot read " + path, report["source"])
+
     def test_the_limit_holds_inside_a_responses_file(self):
         with open(example("passing_responses.json"), encoding="utf-8") as fh:
             responses = fh.read().rstrip()
@@ -102,6 +141,20 @@ class HostileFiles(unittest.TestCase):
                 with self.subTest(kind=kind, levels=levels):
                     data = responses[:-1] + ', "x": ' + nested(levels, kind) + "}"
                     self.assertEqual(self._run(data.encode(), "score")[0], code)
+
+
+class OldName(unittest.TestCase):
+    """Nobody may take a missing tool for a result."""
+
+    def test_the_old_command_exits_with_2_and_names_the_new_one(self):
+        r = subprocess.run([sys.executable, "-m", "probeset", "score", "x"], cwd=PROJECT_ROOT, capture_output=True, timeout=60)
+        self.assertEqual((r.returncode, r.stdout), (2, b""))
+        self.assertIn(b"python -m compassprobes", r.stderr)
+
+    def test_the_old_module_cannot_be_imported(self):
+        r = subprocess.run([sys.executable, "-c", "import probeset"], cwd=PROJECT_ROOT, capture_output=True, timeout=60)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(b"ImportError: probeset is now called compassprobes", r.stderr)
 
 
 if __name__ == "__main__":

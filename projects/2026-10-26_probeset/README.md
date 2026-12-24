@@ -246,15 +246,20 @@ there under `changes`, one entry per probe.
 **0.3.0**
 
 - The package and the command are now called `compassprobes`. Another tool of the
-  family is called `probeset` too, and only one of them could be installed.
-  `python -m probeset` and `import probeset` no longer work; uninstall the old
-  package with `python -m pip uninstall probeset`. The dated folder keeps its name.
+  family was also called `probeset` (now `threadprobes`), and only one of the two
+  could be installed. `python -m probeset` and `import probeset` no longer work;
+  uninstall the old package with `python -m pip uninstall probeset`. The dated
+  folder keeps its name.
+- **Change your pipelines before you update.** In this folder the old command names
+  the new one and exits with 2. Anywhere else Python does not find it and exits
+  with 1, which is also the code for "most but not all passed".
 - The probe set is still 1.1.0 and the scoring is the same as in 0.2.0, so scores
   from the two versions are comparable.
 - A crash exits with 2 and one line on stderr. Before, it exited with 1, the code
   for "most but not all passed".
 - JSON nested deeper than 256 levels gives verdict unknown with every Python
-  version. Before, deep nesting could crash the run.
+  version. Before, deep nesting could crash the run. A number with more than 4,300
+  digits gives verdict unknown too; before, it crashed the run.
 - Line breaks and tabs from the input are shown as `<U+000A>` and `<U+0009>` in the
   text report. Before, a value with a line break could add lines to it. JSON output
   is unchanged.
